@@ -78,13 +78,43 @@ else
     echo "ssl=0" >> /etc/webmin/miniserv.conf
 fi
 
-# 4. Запуск служб
-bashio::log.info "Запуск Cron, Samba, SSH, FTP, NFS и Webmin..."
-service cron start
-service smbd start || smbd -D
-service nmbd start || nmbd -D
-service ssh start || /usr/sbin/sshd
-service vsftpd start || /usr/sbin/vsftpd /etc/vsftpd.conf &
-service rpcbind start || /sbin/rpcbind -w
-/usr/bin/ganesha.nfsd -f /etc/ganesha/ganesha.conf -L /var/log/ganesha/ganesha.log
+# 4. Запуск служб по параметрам из config.yaml
+if bashio::config.true 'enable_cron'; then
+    bashio::log.info "Запуск Cron..."
+    service cron start
+else
+    bashio::log.info "Cron отключен в настройках."
+fi
+
+if bashio::config.true 'enable_samba'; then
+    bashio::log.info "Запуск Samba (SMB)..."
+    service smbd start || smbd -D
+    service nmbd start || nmbd -D
+else
+    bashio::log.info "Samba отключена в настройках."
+fi
+
+if bashio::config.true 'enable_ssh'; then
+    bashio::log.info "Запуск SSH..."
+    service ssh start || /usr/sbin/sshd
+else
+    bashio::log.info "SSH отключен в настройках."
+fi
+
+if bashio::config.true 'enable_ftp'; then
+    bashio::log.info "Запуск FTP (vsftpd)..."
+    service vsftpd start || /usr/sbin/vsftpd /etc/vsftpd.conf &
+else
+    bashio::log.info "FTP отключен в настройках."
+fi
+
+if bashio::config.true 'enable_nfs'; then
+    bashio::log.info "Запуск NFS (Ganesha)..."
+    service rpcbind start || /sbin/rpcbind -w
+    /usr/bin/ganesha.nfsd -f /etc/ganesha/ganesha.conf -L /var/log/ganesha/ganesha.log
+else
+    bashio::log.info "NFS отключен в настройках."
+fi
+
+bashio::log.info "Запуск Webmin..."
 exec /usr/share/webmin/miniserv.pl /etc/webmin/miniserv.conf
