@@ -22,7 +22,7 @@ A lightweight Linux desktop environment accessible directly from your browser.
 3. Click the **⋮** (three dots) menu in the top-right corner and select **Repositories**.
 4. Add the URL of this repository:
    ```text
-   [https://github.com/bieskholodov/ha-addon/]
+   https://github.com/bieskholodov/ha-addon/
    ```
 5. Click **Add**, close the dialog, and refresh the Add-on Store page.
 6. Find **Webmin** or **XFCE** in the list and click **Install**.
