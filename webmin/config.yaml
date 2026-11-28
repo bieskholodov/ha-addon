@@ -1,6 +1,6 @@
 name: "Webmin"
-description: "Web interface for managing Samba, SSH, FTP, and NFS files"
-version: "2.7121"
+description: "Web interface for managing Samba, SSH, FTP, NFS, Cron, and system tools"
+version: "2.7122"
 slug: "webmin"
 url: "https://github.com/bieskholodov/ha-addon/"
 init: false
@@ -39,8 +39,20 @@ options:
   ssl: true
   certfile: "fullchain.pem"
   keyfile: "privkey.pem"
+  enable_ssh: true
+  enable_samba: true
+  enable_ftp: false
+  enable_nfs: false
+  enable_cron: true
+  enable_fail2ban: false
 schema:
   password: password
   ssl: bool
   certfile: str
   keyfile: str
+  enable_ssh: bool
+  enable_samba: bool
+  enable_ftp: bool
+  enable_nfs: bool
+  enable_cron: bool
+  enable_fail2ban: bool
