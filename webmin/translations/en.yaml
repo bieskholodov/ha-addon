@@ -1,0 +1,20 @@
+configuration:
+  password:
+    name: Root password
+    description: >-
+      Password used to log in as the root user in the Webmin web interface,
+      as well as for SSH, Samba, and FTP access. Do not leave the default
+      (changeme) password in production.
+  ssl:
+    name: Enable SSL (HTTPS)
+    description: >-
+      Use an encrypted HTTPS connection for the Webmin web interface.
+  certfile:
+    name: SSL certificate file
+    description: >-
+      Certificate file located in the /ssl directory (default: fullchain.pem).
+      Falls back to a self-signed certificate if the file is not found.
+  keyfile:
+    name: SSL private key file
+    description: >-
+      Private key file located in the /ssl directory (default: privkey.pem).
