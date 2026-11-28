@@ -1,5 +1,5 @@
 name: "Webmin"
-description: "Веб-интерфейс для управления файлами, Samba, SSH, FTP и NFS"
+description: "Web interface for managing Samba, SSH, FTP, and NFS files"
 version: "2.7111"
 slug: "webmin"
 init: false
