@@ -1,6 +1,6 @@
 name: "Webmin"
 description: "Web interface for managing Samba, SSH, FTP, and NFS files"
-version: "2.7118"
+version: "2.7119"
 slug: "webmin"
 url: "https://github.com/bieskholodov/ha-addon/"
 init: false
@@ -13,7 +13,7 @@ udev: true
 #  - /dev/sdb
 #  - /dev/sdc
 #  - /dev/sdd
-# full_access: true
+full_access: true
 docker_api: true
 hassio_api: true
 hassio_role: admin
