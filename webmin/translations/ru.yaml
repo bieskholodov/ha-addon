@@ -1,0 +1,21 @@
+configuration:
+  password:
+    name: Пароль пользователя root
+    description: >-
+      Пароль для входа под пользователем root в веб-интерфейс Webmin, а также
+      для подключения по SSH, Samba и FTP. Обязательно измените значение по
+      умолчанию (changeme) перед запуском.
+  ssl:
+    name: Включить SSL (HTTPS)
+    description: >-
+      Использовать защищённое соединение HTTPS для доступа к веб-интерфейсу
+      Webmin.
+  certfile:
+    name: Файл SSL-сертификата
+    description: >-
+      Имя файла сертификата в директории /ssl (по умолчанию fullchain.pem).
+      Если файл не найден, Webmin создаст самоподписанный сертификат.
+  keyfile:
+    name: Файл закрытого ключа SSL
+    description: >-
+      Имя файла закрытого ключа в директории /ssl (по умолчанию privkey.pem).
