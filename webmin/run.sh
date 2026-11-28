@@ -221,31 +221,36 @@ echo "websockets=1" >> /etc/webmin/miniserv.conf
 
 # 4.1. Создаём кнопки управления NFS и FTP в "Другие -> Пользовательские команды"
 mkdir -p /etc/webmin/custom
-if [ ! -f /etc/webmin/custom/1700000001.edit ]; then
-    cat << 'EOF' > /etc/webmin/custom/1700000001.edit
-id=1700000001
-desc=NFS: Редактировать конфиг (ganesha.conf)
-edit=/etc/ganesha/ganesha.conf
-user=root
-after=kill -HUP $(pidof ganesha.nfsd)
+cat << 'EOF' > /etc/webmin/custom/1700000001.edit
+/etc/ganesha/ganesha.conf
+NFS: Редактировать конфиг (ganesha.conf)
+root
+0
+0
+kill -HUP $(pidof ganesha.nfsd)
 EOF
 
-    cat << 'EOF' > /etc/webmin/custom/1700000002.cmd
-id=1700000002
-desc=NFS: Статус и список расшаренных папок
-cmd=showmount -e localhost && echo "--- Лог ganesha ---" && tail -n 20 /var/log/ganesha/ganesha.log
-user=root
-raw=0
+cat << 'EOF' > /etc/webmin/custom/1700000002.cmd
+showmount -e localhost && echo "--- Лог ganesha ---" && tail -n 20 /var/log/ganesha/ganesha.log
+NFS: Статус и список расшаренных папок
+root
+0
+0
+0
+0
+0
+-
+0
 EOF
 
-    cat << 'EOF' > /etc/webmin/custom/1700000003.edit
-id=1700000003
-desc=FTP: Редактировать конфиг (vsftpd.conf)
-edit=/etc/vsftpd.conf
-user=root
-after=service vsftpd restart
+cat << 'EOF' > /etc/webmin/custom/1700000003.edit
+/etc/vsftpd.conf
+FTP: Редактировать конфиг (vsftpd.conf)
+root
+0
+0
+service vsftpd restart
 EOF
-fi
 
 # 5. Настройка SSL из параметров аддона
 if bashio::config.true 'ssl'; then
