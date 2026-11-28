@@ -1,6 +1,6 @@
 name: "Webmin"
 description: "Web interface for managing Samba, SSH, FTP, and NFS files"
-version: "2.7111"
+version: "2.7112"
 slug: "webmin"
 init: false
 host_network: true
