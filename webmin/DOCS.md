@@ -78,3 +78,4 @@ This add-on has read/write access to the following Home Assistant directories:
 
 - **High Privileges & Network Security:** This add-on runs with `host_network`, `full_access`, and Docker/Supervisor API access (`SYS_ADMIN`, `SYS_RAWIO`, `DAC_READ_SEARCH`) to allow full system and storage administration. **Never expose ports `10000`, `21`, `22`, or `445` directly to the public internet.** Always use a VPN (such as WireGuard or Tailscale) for remote access.
 - **Container Persistence:** Changes made to the mapped Home Assistant directories (`/config`, `/share`, `/media`, etc.) are persistent. However, system packages or configuration files stored strictly inside the container's root filesystem will be reset when the add-on updates or rebuilds.
+- **AppArmor:** AppArmor is intentionally disabled (apparmor: false) because Webmin, NFS, and Samba require elevated system capabilities (SYS_ADMIN, full_access) to manage host storage, network shares, and system services.
