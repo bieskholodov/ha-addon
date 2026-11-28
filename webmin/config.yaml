@@ -8,7 +8,6 @@ host_network: true
 udev: true
 devices:
   - /dev/nvme0
-  - /dev/nvme0n1
   - /dev/sda
   - /dev/sdb
   - /dev/sdc
