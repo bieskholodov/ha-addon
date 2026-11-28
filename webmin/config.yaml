@@ -1,7 +1,8 @@
 name: "Webmin"
 description: "Web interface for managing Samba, SSH, FTP, and NFS files"
-version: "2.7113"
+version: "2.7114"
 slug: "webmin"
+url: "https://github.com"
 init: false
 host_network: true
 full_access: true
