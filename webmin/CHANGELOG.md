@@ -1,4 +1,4 @@
-## 2.7115
+## 2.7116
 
 - Updated documentation (`DOCS.md`) and repository metadata (`build.json`, icons, logos)
 - Added Russian and English UI configuration translations
