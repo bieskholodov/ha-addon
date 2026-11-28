@@ -57,11 +57,12 @@ if [ ! -f "$P/etc_ganesha/ganesha.conf" ]; then
     done
 fi
 
-# 3. Пароль root и настройка Webmin (очистка Ingress + SSL)
+# 3. Пароль root и настройка Webmin (с сохранением 2FA TOTP)
 PASS=$(bashio::config 'password')
 echo "root:${PASS}" | chpasswd
 printf "%s\n%s\n" "$PASS" "$PASS" | smbpasswd -a -s root >/dev/null 2>&1 || true
-printf "root:x:0\n" > /etc/webmin/miniserv.users && chmod 600 /etc/webmin/miniserv.users
+grep -q "^root:" /etc/webmin/miniserv.users 2>/dev/null || printf "root:x:0\n" > /etc/webmin/miniserv.users
+chmod 600 /etc/webmin/miniserv.users
 printf "root: *\n" > /etc/webmin/webmin.acl && chmod 600 /etc/webmin/webmin.acl
 
 sed -i '/^\(referers_none\|relative_redir\|webprefix\|webprefixnoredir\)=/d' /etc/webmin/config
