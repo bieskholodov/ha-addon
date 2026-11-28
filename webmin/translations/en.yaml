@@ -18,3 +18,23 @@ configuration:
     name: SSL private key file
     description: >-
       Private key file located in the /ssl directory (default: privkey.pem).
+  enable_ssh:
+    name: Enable SSH / SFTP
+    description: >-
+      Start the OpenSSH server on TCP port 22 for remote terminal and SFTP access.
+  enable_samba:
+    name: Enable Samba (SMB)
+    description: >-
+      Start Windows/macOS network file sharing on TCP ports 139, 445 and UDP ports 137, 138.
+  enable_ftp:
+    name: Enable FTP
+    description: >-
+      Start the vsftpd FTP server on TCP port 21 (passive ports 21100-21110).
+  enable_nfs:
+    name: Enable NFS
+    description: >-
+      Start the NFS-Ganesha server and rpcbind on TCP/UDP ports 111 and 2049.
+  enable_cron:
+    name: Enable Cron
+    description: >-
+      Start the background task scheduler configurable via Webmin.
