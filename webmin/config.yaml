@@ -6,6 +6,13 @@ url: "https://github.com/bieskholodov/ha-addon/"
 init: false
 host_network: true
 udev: true
+devices:
+  - /dev/nvme0
+  - /dev/nvme0n1
+  - /dev/sda
+  - /dev/sdb
+  - /dev/sdc
+  - /dev/sdd
 full_access: true
 docker_api: true
 hassio_api: true
