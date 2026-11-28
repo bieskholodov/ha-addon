@@ -6,6 +6,7 @@ url: "https://github.com/bieskholodov/ha-addon/"
 init: false
 host_network: true
 udev: true
+full_access: true
 devices:
   - /dev/nvme0
   - /dev/nvme0n1
