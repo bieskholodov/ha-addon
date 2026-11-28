@@ -1,21 +1,40 @@
 configuration:
   password:
-    name: Пароль пользователя root
+    name: Пароль root
     description: >-
-      Пароль для входа под пользователем root в веб-интерфейс Webmin, а также
-      для подключения по SSH, Samba и FTP. Обязательно измените значение по
-      умолчанию (changeme) перед запуском.
+      Пароль для входа под пользователем root в веб-интерфейс Webmin,
+      а также для доступа по SSH, Samba и FTP. Не оставляйте стандартный
+      пароль (changeme) при постоянном использовании.
   ssl:
     name: Включить SSL (HTTPS)
     description: >-
-      Использовать защищённое соединение HTTPS для доступа к веб-интерфейсу
-      Webmin.
+      Использовать шифрованное HTTPS-соединение для веб-интерфейса Webmin.
   certfile:
     name: Файл SSL-сертификата
     description: >-
-      Имя файла сертификата в директории /ssl (по умолчанию fullchain.pem).
-      Если файл не найден, Webmin создаст самоподписанный сертификат.
+      Файл сертификата в директории /ssl (по умолчанию: fullchain.pem).
+      Если файл не найден, будет использован самоподписанный сертификат.
   keyfile:
-    name: Файл закрытого ключа SSL
+    name: Файл приватного ключа SSL
     description: >-
-      Имя файла закрытого ключа в директории /ssl (по умолчанию privkey.pem).
+      Файл приватного ключа в директории /ssl (по умолчанию: privkey.pem).
+  enable_ssh:
+    name: Включить SSH / SFTP
+    description: >-
+      Запускает сервер OpenSSH на порту TCP 22 для удалённого терминала и SFTP.
+  enable_samba:
+    name: Включить Samba (SMB)
+    description: >-
+      Запускает сетевой доступ к файлам для Windows и macOS (порты TCP 139, 445 и UDP 137, 138).
+  enable_ftp:
+    name: Включить FTP
+    description: >-
+      Запускает FTP-сервер vsftpd на порту TCP 21 (пассивные порты 21100-21110).
+  enable_nfs:
+    name: Включить NFS
+    description: >-
+      Запускает NFS-сервер Ganesha и службу rpcbind на портах TCP/UDP 111 и 2049.
+  enable_cron:
+    name: Включить Cron
+    description: >-
+      Запускает фоновый планировщик задач, настраиваемый через интерфейс Webmin.
