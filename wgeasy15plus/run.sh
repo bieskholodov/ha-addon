@@ -1,6 +1,16 @@
 #!/bin/sh
 set -e
 
+NFT_BIN=$(command -v iptables-nft || ls /usr/sbin/iptables-nft /sbin/iptables-nft 2>/dev/null | head -n 1)
+NFT6_BIN=$(command -v ip6tables-nft || ls /usr/sbin/ip6tables-nft /sbin/ip6tables-nft 2>/dev/null | head -n 1)
+
+if [ -n "$NFT_BIN" ]; then
+    ln -sf "$NFT_BIN" "$(command -v iptables)"
+fi
+if [ -n "$NFT6_BIN" ]; then
+    ln -sf "$NFT6_BIN" "$(command -v ip6tables)"
+fi
+
 INGRESS_ENTRY=""
 if [ -n "${SUPERVISOR_TOKEN}" ]; then
     INGRESS_ENTRY=$(wget -qO- \
