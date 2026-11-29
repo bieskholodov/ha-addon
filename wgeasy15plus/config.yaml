@@ -1,5 +1,5 @@
 name: WG Easy 15+
-version: "15.5.5"
+version: "15.5.6"
 upstream: 15.5.0
 slug: wgeasy15plus
 description: >-
@@ -19,18 +19,14 @@ map:
     read_only: false
     path: /etc/wireguard
 options:
-  INSECURE: true
-  INIT_ENABLED: true
-  INIT_USERNAME: "admin"
-  INIT_PASSWORD: "ChangeMe123!"
-  INIT_HOST: "bies.dyndns.idknet.com"
+  INIT_USERNAME: ""
+  INIT_PASSWORD: ""
+  INIT_HOST: ""
   INIT_PORT: 51820
 schema:
-  INSECURE: bool
-  INIT_ENABLED: bool
-  INIT_USERNAME: str
-  INIT_PASSWORD: password
-  INIT_HOST: str
+  INIT_USERNAME: str?
+  INIT_PASSWORD: password?
+  INIT_HOST: str?
   INIT_PORT: port
 boot: auto
 startup: services
