@@ -7,19 +7,19 @@ description: >-
 arch:
   - amd64
   - aarch64
-url: "https://github.com/jdeath/homeassistant-addons"
+url: "https://github.com/bieskholodov/ha-addon/"
 ports:
-  51820/udp: "51820" 
-  51821/tcp: "51821" 
+  51820/udp: "51820"
+  51821/tcp: "51821"
 ports_description:
-  51820/udp: "WireGuard: forward this udp port in your router" 
+  51820/udp: "WireGuard: forward this udp port in your router"
   51821/tcp: "WireGuard: forward this tcp port in your router"
 map:
   - type: addon_config
     read_only: false
     path: /etc/wireguard
 environment:
-  INSECURE: "true" 
+  INSECURE: "true"
 boot: auto
 startup: services
 ingress: true
@@ -27,7 +27,9 @@ ingress_port: 8099
 panel_icon: mdi:shield-lock
 panel_title: WireGuard
 webui: http://[HOST]:[PORT:51821]
+kernel_modules: true
 privileged:
   - "NET_ADMIN"
+  - "SYS_MODULE"
 devices:
   - "/dev/net/tun"
