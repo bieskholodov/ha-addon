@@ -1,12 +1,13 @@
 name: WG Easy 15+
-version: "15.5.3"
+version: "15.5.0"
+upstream: 15.5.0
 slug: wgeasy15plus
 description: >-
   WireGuard Easy 15+: WireGuard + UI in one
 arch:
   - amd64
   - aarch64
-url: "https://github.com/bieskholodov/ha-addon/"
+url: "https://github.com"
 ports:
   51820/udp: "51820"
   51821/tcp: "51821"
@@ -19,6 +20,11 @@ map:
     path: /etc/wireguard
 environment:
   INSECURE: "true"
+  INIT_ENABLED: "true"
+  INIT_USERNAME: "admin"
+  INIT_PASSWORD: "ChangeMe123!"
+  INIT_HOST: "bies.dyndns.idknet.com"
+  INIT_PORT: "51820"
 boot: auto
 startup: services
 ingress: true
