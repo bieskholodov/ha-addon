@@ -1,0 +1,16 @@
+configuration:
+  INIT_USERNAME:
+    name: Логин администратора
+    description: Имя пользователя для входа в панель WireGuard Easy (создаётся при первом запуске с пустой базой).
+  INIT_PASSWORD:
+    name: Пароль администратора
+    description: Пароль для входа в панель WireGuard Easy (минимум 8 символов, создаётся при первом запуске).
+  INIT_HOST:
+    name: Внешний адрес (Домен или IP)
+    description: Ваш внешний белый IP-адрес или доменное имя (например, example.duckdns.org), к которому будут подключаться клиенты.
+  INIT_PORT:
+    name: Порт WireGuard (UDP)
+    description: Внешний UDP-порт, проброшенный на роутере (по умолчанию 51820).
+network:
+  51820/udp: Порт WireGuard VPN (пробросьте этот UDP-порт на роутере)
+  51821/tcp: Прямой порт веб-интерфейса (опционально)
