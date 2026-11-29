@@ -11,6 +11,15 @@ if [ -n "$NFT6_BIN" ]; then
     ln -sf "$NFT6_BIN" "$(command -v ip6tables)"
 fi
 
+if [ -f /data/options.json ]; then
+    export INSECURE=$(jq -r '.INSECURE // true' /data/options.json)
+    export INIT_ENABLED=$(jq -r '.INIT_ENABLED // true' /data/options.json)
+    export INIT_USERNAME=$(jq -r '.INIT_USERNAME // "admin"' /data/options.json)
+    export INIT_PASSWORD=$(jq -r '.INIT_PASSWORD // "ChangeMe123!"' /data/options.json)
+    export INIT_HOST=$(jq -r '.INIT_HOST // "bies.dyndns.idknet.com"' /data/options.json)
+    export INIT_PORT=$(jq -r '.INIT_PORT // 51820' /data/options.json)
+fi
+
 INGRESS_ENTRY=""
 if [ -n "${SUPERVISOR_TOKEN}" ]; then
     INGRESS_ENTRY=$(wget -qO- \
@@ -22,11 +31,6 @@ fi
 if [ -n "${INGRESS_ENTRY}" ]; then
     export NUXT_APP_BASE_URL="${INGRESS_ENTRY}/"
 
-    # Double-quoted heredoc: nginx $vars escaped as \$, shell vars expand normally.
-    # Both server blocks use the same rewrite so Nitro always receives the full
-    # ingress-prefixed path it was started with.  The direct-access block (51821)
-    # additionally strips the token back out of every response so it never reaches
-    # the browser, preventing the ingress token from leaking via direct port access.
     cat > /etc/nginx/nginx.conf << EOF
 user nginx;
 worker_processes auto;
@@ -52,6 +56,7 @@ http {
             rewrite ^(.*)\$ ${INGRESS_ENTRY}\$1 break;
             proxy_pass         http://127.0.0.1:51822;
             proxy_http_version 1.1;
+            proxy_buffering    off;
             proxy_set_header   Upgrade           \$http_upgrade;
             proxy_set_header   Connection        \$connection_upgrade;
             proxy_set_header   Host              localhost:51822;
@@ -69,6 +74,7 @@ http {
             rewrite ^(.*)\$ ${INGRESS_ENTRY}\$1 break;
             proxy_pass         http://127.0.0.1:51822;
             proxy_http_version 1.1;
+            proxy_buffering    off;
             proxy_set_header   Upgrade           \$http_upgrade;
             proxy_set_header   Connection        \$connection_upgrade;
             proxy_set_header   Host              localhost:51822;
@@ -77,13 +83,10 @@ http {
             proxy_set_header   X-Forwarded-Proto \$scheme;
             proxy_read_timeout  3600;
             proxy_send_timeout  3600;
-            # Disable compression so sub_filter can inspect response bodies.
             proxy_set_header   Accept-Encoding   "";
-            # Strip the ingress token from HTML, JS, CSS and JSON responses.
             sub_filter         '${INGRESS_ENTRY}/' '/';
             sub_filter_types   application/javascript text/javascript application/json text/css;
             sub_filter_once    off;
-            # Strip the token from Location headers in redirects.
             proxy_redirect     ${INGRESS_ENTRY}/ /;
         }
     }
@@ -93,7 +96,6 @@ EOF
 else
     echo "No ingress entry found, running in direct mode"
 
-    # Single-quoted heredoc: all $ are literal nginx variables.
     cat > /etc/nginx/nginx.conf << 'EOF'
 user nginx;
 worker_processes auto;
@@ -118,6 +120,7 @@ http {
         location / {
             proxy_pass         http://127.0.0.1:51822;
             proxy_http_version 1.1;
+            proxy_buffering    off;
             proxy_set_header   Upgrade           $http_upgrade;
             proxy_set_header   Connection        $connection_upgrade;
             proxy_set_header   Host              localhost:51822;
@@ -134,6 +137,7 @@ http {
         location / {
             proxy_pass         http://127.0.0.1:51822;
             proxy_http_version 1.1;
+            proxy_buffering    off;
             proxy_set_header   Upgrade           $http_upgrade;
             proxy_set_header   Connection        $connection_upgrade;
             proxy_set_header   Host              localhost:51822;
