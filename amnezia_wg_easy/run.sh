@@ -1,77 +1,38 @@
-#!/usr/bin/env bash
+#!/usr/bin/env bashio
 set -e
 
-CONFIG_PATH=/data/options.json
-
-# Переключаем iptables на nftables-бэкенд для совместимости с ядром HAOS
-if [ -f /sbin/iptables-nft ]; then
-    ln -sf /sbin/iptables-nft /sbin/iptables
-    ln -sf /sbin/ip6tables-nft /sbin/ip6tables
+# Автоматически определяем основной сетевой интерфейс хоста (в HA OS это обычно enp1s0/end0, а не eth0)
+DEFAULT_IFACE=$(ip -4 route show default | awk '{print $5}' | head -n1)
+if [ -z "$DEFAULT_IFACE" ]; then
+    DEFAULT_IFACE="eth0"
 fi
 
-# Читаем параметры из конфигурации аддона HA
-export WG_HOST=$(jq -r '.wg_host' $CONFIG_PATH)
-RAW_PASS=$(jq -r '.password // empty' $CONFIG_PATH)
-export WG_DEFAULT_DNS=$(jq -r '.wg_default_dns' $CONFIG_PATH)
-export WG_DEFAULT_ADDRESS=$(jq -r '.wg_default_address' $CONFIG_PATH)
-RESET_DATA=$(jq -r '.reset_data // false' $CONFIG_PATH)
+bashio::log.info "Detected default network interface: ${DEFAULT_IFACE}"
 
-# Корректная передача пароля (если пусто — вход без пароля)
-if [ -n "$RAW_PASS" ]; then
-    if [[ "$RAW_PASS" == \$2* ]]; then
-        export PASSWORD_HASH="$RAW_PASS"
-    else
-        export PASSWORD="$RAW_PASS"
-        export PASSWORD_HASH=$(cd /app && node -e "console.log(require('bcryptjs').hashSync(process.argv, 12))" "$RAW_PASS" 2>/dev/null || echo "")
-    fi
-else
-    unset PASSWORD
-    unset PASSWORD_HASH
-fi
+# Читаем настройки из config.yaml аддона (если они заданы)
+export WG_HOST=$(bashio::config 'host')
+export PASSWORD_HASH=$(bashio::config 'password_hash')
+export WG_PORT=$(bashio::config 'port' '51820')
+export WG_DEFAULT_ADDRESS=$(bashio::config 'default_address' '10.8.0.x')
+export WG_DEFAULT_DNS=$(bashio::config 'default_dns' '1.1.1.1, 8.8.8.8')
+export WG_ALLOWED_IPS=$(bashio::config 'allowed_ips' '0.0.0.0/0')
+export WG_PERSISTENT_KEEPALIVE=$(bashio::config 'persistent_keepalive' '25')
+export WG_DEVICE="${DEFAULT_IFACE}"
+export PORT="51821"
 
-export PORT=51821
-export WG_PORT=51820
-export LANG=ru
-export UI_TRAFFIC_STATS=true
-export UI_CHART_TYPE=1
+# Директория хранения конфигов в постоянном разделе HA OS
+export WG_CONFIG_PATH="/data/wireguard"
+mkdir -p "${WG_CONFIG_PATH}"
 
-# Параметры обфускации AmneziaWG (AWG)
-export JC=4
-export JMIN=40
-export JMAX=70
-export S1=86
-export S2=112
-export H1=123456789
-export H2=987654321
-export H3=456789123
-export H4=321654987
+# Включаем форвардинг (игнорируем ошибку, если в HA OS уже включено на уровне ядра)
+sysctl -w net.ipv4.ip_forward=1 2>/dev/null || true
 
-# Обходим блокировку sysctl в HAOS
-for bin in /usr/bin/awg-quick /usr/bin/wg-quick; do
-    if [ -f "$bin" ]; then
-        sed -i 's/sysctl -q net.ipv4.conf.all.src_valid_mark=1/sysctl -q net.ipv4.conf.all.src_valid_mark=1 || true/g' "$bin"
-        sed -i 's/sysctl -q net.ipv4.ip_forward=1/sysctl -q net.ipv4.ip_forward=1 || true/g' "$bin"
-    fi
-done
+# Переопределяем PostUp и PostDown:
+# 1. Вешаем NAT строго на реальный интерфейс (${DEFAULT_IFACE})
+# 2. Правила ip6tables оборачиваем в '|| true', чтобы скрипт не падал, если IPv6 на хосте отключен
+export WG_POST_UP="iptables -A FORWARD -i %i -j ACCEPT; iptables -A FORWARD -o %i -j ACCEPT; iptables -t nat -A POSTROUTING -o ${DEFAULT_IFACE} -j MASQUERADE; ip6tables -A FORWARD -i %i -j ACCEPT 2>/dev/null || true; ip6tables -t nat -A POSTROUTING -o ${DEFAULT_IFACE} -j MASQUERADE 2>/dev/null || true"
+export WG_POST_DOWN="iptables -D FORWARD -i %i -j ACCEPT; iptables -D FORWARD -o %i -j ACCEPT; iptables -t nat -D POSTROUTING -o ${DEFAULT_IFACE} -j MASQUERADE; ip6tables -D FORWARD -i %i -j ACCEPT 2>/dev/null || true; ip6tables -t nat -D POSTROUTING -o ${DEFAULT_IFACE} -j MASQUERADE 2>/dev/null || true"
 
-mkdir -p /config/awg-data
+bashio::log.info "Starting AmneziaWG Easy on ${WG_HOST}:${WG_PORT} (interface ${WG_DEVICE})..."
 
-if [ "$RESET_DATA" = "true" ]; then
-    echo "ВНИМАНИЕ: Выполняется очистка старой базы данных в /config/awg-data..."
-    rm -rf /config/awg-data/*
-fi
-
-rm -rf /etc/wireguard
-ln -s /config/awg-data /etc/wireguard
-
-echo "Запуск AmneziaWG Easy v1.0.9 для хоста: ${WG_HOST}"
-
-cd /app
-if [ -f "/app/server.js" ]; then
-    exec /usr/bin/dumb-init node /app/server.js
-elif [ -f "/app/server/index.mjs" ]; then
-    exec /usr/bin/dumb-init node /app/server/index.mjs
-else
-    ls -la /app
-    exit 1
-fi
+exec /usr/bin/dumb-init node server.js
