@@ -16,8 +16,6 @@ if [ -f /data/options.json ]; then
     export INIT_ENABLED=$(jq -r '.INIT_ENABLED // true' /data/options.json)
     export INIT_USERNAME=$(jq -r '.INIT_USERNAME // "admin"' /data/options.json)
     export INIT_PASSWORD=$(jq -r '.INIT_PASSWORD // "ChangeMe123!"' /data/options.json)
-    export INIT_HOST=$(jq -r '.INIT_HOST // "bies.dyndns.idknet.com"' /data/options.json)
-    export INIT_PORT=$(jq -r '.INIT_PORT // 51820' /data/options.json)
 fi
 
 INGRESS_ENTRY=""
