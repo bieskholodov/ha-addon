@@ -1,5 +1,5 @@
 name: "AmneziaWG Easy"
-description: "VPN-сервер AmneziaWG с веб-интерфейсом для создания клиентов и QR-кодов"
+description: "VPN-сервер AmneziaWG с русским интерфейсом, QR-кодами и статистикой"
 version: "1.0.3"
 slug: "amnezia_wg_easy"
 init: false
