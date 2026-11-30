@@ -33,8 +33,8 @@ echo "[INFO] Container default interface: ${IFACE}"
 # Включаем форвардинг IPv4
 sysctl -w net.ipv4.ip_forward=1 2>/dev/null || true
 
-# Сбрасываем LANG, чтобы веб-интерфейс автоматически подхватывал язык браузера
-unset LANG
+# Жёстко задаем русский язык для веб-панели w0rng/amnezia-wg-easy
+export LANG="ru"
 
 # Переменные для amnezia-wg-easy
 export WG_HOST="${WG_HOST}"
@@ -55,5 +55,5 @@ if [ -f "${WG_DIR}/wg0.conf" ]; then
     sed -i 's/; ip6tables[^"]*//g' "${WG_DIR}/wg0.conf"
 fi
 
-echo "[INFO] Starting AmneziaWG Easy (Host: ${WG_HOST}, Language: Auto, AllowedIPs: ${WG_ALLOWED_IPS})..."
+echo "[INFO] Starting AmneziaWG Easy (Host: ${WG_HOST}, Language: ${LANG}, AllowedIPs: ${WG_ALLOWED_IPS})..."
 exec /usr/bin/dumb-init node server.js
