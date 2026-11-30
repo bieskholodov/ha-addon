@@ -27,16 +27,13 @@ ln -s /config/awg-data /etc/amnezia/amneziawg
 
 echo "Запуск AmneziaWG Easy для хоста: ${WG_HOST}"
 
-# Запускаем приложение в зависимости от структуры рабочей директории /app
 cd /app
-if [ -f "/app/server/index.mjs" ]; then
-    exec /usr/bin/dumb-init node server/index.mjs
-elif [ -f "/app/index.js" ]; then
-    exec /usr/bin/dumb-init node index.js
-elif [ -f "/app/dist/index.js" ]; then
-    exec /usr/bin/dumb-init node dist/index.js
+if [ -f "/app/server.js" ]; then
+    exec /usr/bin/dumb-init node /app/server.js
+elif [ -f "/app/server/index.mjs" ]; then
+    exec /usr/bin/dumb-init node /app/server/index.mjs
 else
-    echo "Содержимое /app:"
+    echo "Ошибка: точка входа не найдена"
     ls -la /app
     exit 1
 fi
