@@ -11,10 +11,13 @@ export WG_DEFAULT_ADDRESS=$(jq -r '.wg_default_address' $CONFIG_PATH)
 export PORT=51821
 export WG_PORT=51820
 export WG_PATH=/config/awg-data/
+export EXPERIMENTAL_AWG=true
 
-# Включаем форвардинг пакетов напрямую через /proc (если доступно)
-echo 1 > /proc/sys/net/ipv4/ip_forward 2>/dev/null || true
-echo 1 > /proc/sys/net/ipv4/conf/all/src_valid_mark 2>/dev/null || true
+# Обходим блокировку sysctl в HAOS (в самой HAOS ip_forward уже включен на хосте)
+if [ -f /usr/bin/awg-quick ]; then
+    sed -i 's/sysctl -q net.ipv4.conf.all.src_valid_mark=1/sysctl -q net.ipv4.conf.all.src_valid_mark=1 || true/g' /usr/bin/awg-quick
+    sed -i 's/sysctl -q net.ipv4.ip_forward=1/sysctl -q net.ipv4.ip_forward=1 || true/g' /usr/bin/awg-quick
+fi
 
 # Создаем директорию хранения конфигов в постоянной папке /config (addon_config)
 mkdir -p /config/awg-data
@@ -24,15 +27,16 @@ ln -s /config/awg-data /etc/amnezia/amneziawg
 
 echo "Запуск AmneziaWG Easy для хоста: ${WG_HOST}"
 
-# Ищем и запускаем установленный пакет amnezia-wg-easy
-if command -v amnezia-wg-easy >/dev/null 2>&1; then
-    exec /usr/bin/dumb-init amnezia-wg-easy
+# Запускаем приложение в зависимости от структуры рабочей директории /app
+cd /app
+if [ -f "/app/server/index.mjs" ]; then
+    exec /usr/bin/dumb-init node server/index.mjs
+elif [ -f "/app/index.js" ]; then
+    exec /usr/bin/dumb-init node index.js
+elif [ -f "/app/dist/index.js" ]; then
+    exec /usr/bin/dumb-init node dist/index.js
 else
-    SERVER_JS=$(find / -name "server.js" 2>/dev/null | grep "amnezia-wg-easy" | head -n 1)
-    if [ -n "$SERVER_JS" ]; then
-        exec /usr/bin/dumb-init node "$SERVER_JS"
-    else
-        echo "Ошибка: исполняемый файл amnezia-wg-easy не найден. Проверьте структуру образа."
-        exit 1
-    fi
+    echo "Содержимое /app:"
+    ls -la /app
+    exit 1
 fi
