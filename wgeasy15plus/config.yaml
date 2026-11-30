@@ -1,5 +1,5 @@
 name: WG Easy 15+
-version: "15.5.6"
+version: "15.5.7"
 upstream: 15.5.0
 slug: wgeasy15plus
 description: >-
@@ -7,7 +7,7 @@ description: >-
 arch:
   - amd64
   - aarch64
-url: "https://github.com/bieskholodov/ha-addon/"
+url: "https://github.com"
 ports:
   51820/udp: "51820"
   51821/tcp: "51821"
@@ -21,13 +21,9 @@ map:
 options:
   INIT_USERNAME: ""
   INIT_PASSWORD: ""
-  INIT_HOST: ""
-  INIT_PORT: 51820
 schema:
   INIT_USERNAME: str?
   INIT_PASSWORD: password?
-  INIT_HOST: str?
-  INIT_PORT: port
 boot: auto
 startup: services
 ingress: true
