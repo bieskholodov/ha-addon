@@ -1,6 +1,6 @@
 name: "AmneziaWG Easy"
 description: "VPN-сервер AmneziaWG с русским интерфейсом, QR-кодами и статистикой"
-version: "1.0.4"
+version: "1.0.5"
 slug: "amnezia_wg_easy"
 init: false
 arch:
@@ -9,6 +9,10 @@ arch:
 startup: services
 boot: auto
 host_network: false
+kernel_modules:
+  - ip_tables
+  - iptable_nat
+  - nf_nat
 privileged:
   - NET_ADMIN
   - SYS_MODULE
