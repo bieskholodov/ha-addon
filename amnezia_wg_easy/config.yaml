@@ -1,6 +1,6 @@
 name: "AmneziaWG Easy"
 description: "AmneziaWG + UI in one: VPN server with DPI traffic obfuscation, QR codes, and web management"
-version: "1.1.3"
+version: "1.1.4"
 slug: "amnezia_wg_easy"
 init: false
 arch:
@@ -9,14 +9,9 @@ arch:
 startup: services
 boot: auto
 host_network: false
-kernel_modules:
-  - ip_tables
-  - iptable_nat
-  - nf_nat
 privileged:
   - NET_ADMIN
   - SYS_ADMIN
-  - SYS_MODULE
 devices:
   - /dev/net/tun
 ports:
