@@ -1,6 +1,6 @@
 name: "AmneziaWG Easy"
 description: "AmneziaWG + UI in one: VPN server with DPI traffic obfuscation, QR codes, and web management"
-version: "1.1.1"
+version: "1.1.2"
 slug: "amnezia_wg_easy"
 init: false
 arch:
@@ -15,6 +15,7 @@ kernel_modules:
   - nf_nat
 privileged:
   - NET_ADMIN
+  - SYS_ADMIN
   - SYS_MODULE
 devices:
   - /dev/net/tun
@@ -32,10 +33,12 @@ options:
   password: ""
   wg_default_dns: "1.1.1.1"
   wg_default_address: "10.8.0.x"
+  wg_allowed_ips: "0.0.0.0/0"
   reset_data: false
 schema:
   wg_host: str
   password: password?
   wg_default_dns: str
   wg_default_address: str
+  wg_allowed_ips: str
   reset_data: bool
