@@ -1,0 +1,35 @@
+name: "AmneziaWG Easy"
+description: "VPN-сервер AmneziaWG с веб-интерфейсом для создания клиентов и QR-кодов"
+version: "1.0.0"
+slug: "amnezia_wg_easy"
+init: false
+arch:
+  - amd64
+  - aarch64
+startup: services
+boot: auto
+host_network: false
+privileged:
+  - NET_ADMIN
+  - SYS_MODULE
+devices:
+  - /dev/net/tun
+ports:
+  51820/udp: 51820
+  51821/tcp: 51821
+ports_description:
+  51820/udp: "Порт VPN-туннеля AmneziaWG"
+  51821/tcp: "Веб-интерфейс управления"
+webui: "http://[HOST]:[PORT:51821]"
+map:
+  - addon_config:rw
+options:
+  wg_host: "your-domain-or-ip.com"
+  password_hash: ""
+  wg_default_dns: "1.1.1.1"
+  wg_default_address: "10.8.0.x"
+schema:
+  wg_host: str
+  password_hash: str?
+  wg_default_dns: str
+  wg_default_address: str
