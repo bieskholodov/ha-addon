@@ -1,6 +1,6 @@
 name: "AmneziaWG Easy"
 description: "AmneziaWG + UI in one: VPN server with DPI traffic obfuscation, QR codes, and web management"
-version: "1.1.4"
+version: "1.1.6"
 slug: "amnezia_wg_easy"
 init: false
 arch:
