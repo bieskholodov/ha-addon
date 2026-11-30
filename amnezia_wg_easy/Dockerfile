@@ -1,4 +1,4 @@
-ARG BUILD_FROM=ghcr.io/imbtqd/amnezia-wg-easy:latest
+ARG BUILD_FROM=ghcr.io/w0rng/amnezia-wg-easy:latest
 FROM ${BUILD_FROM}
 
 RUN apk add --no-cache jq
@@ -6,4 +6,4 @@ RUN apk add --no-cache jq
 COPY run.sh /run.sh
 RUN chmod a+x /run.sh
 
-ENTRYPOINT ["/run.sh"]
+CMD [ "/run.sh" ]
