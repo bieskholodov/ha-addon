@@ -8,9 +8,6 @@ configuration:
   INIT_HOST:
     name: External Host (Domain or IP)
     description: Your public IP address or domain name (e.g. example.duckdns.org) that clients will connect to.
-  INIT_PORT:
-    name: WireGuard Port (UDP)
-    description: External UDP port forwarded on your router (default is 51820).
 network:
   51820/udp: WireGuard VPN port (forward this UDP port in your router)
   51821/tcp: Direct Web UI access port (optional)
