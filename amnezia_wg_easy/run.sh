@@ -1,38 +1,52 @@
-#!/usr/bin/env bashio
+#!/usr/bin/env bash
 set -e
 
-# Автоматически определяем основной сетевой интерфейс хоста (в HA OS это обычно enp1s0/end0, а не eth0)
-DEFAULT_IFACE=$(ip -4 route show default | awk '{print $5}' | head -n1)
-if [ -z "$DEFAULT_IFACE" ]; then
-    DEFAULT_IFACE="eth0"
+CONFIG_PATH="/data/options.json"
+WG_DIR="/config"
+mkdir -p "${WG_DIR}"
+
+# Читаем параметры из options.json
+WG_HOST=$(jq -r '.wg_host // empty' "${CONFIG_PATH}")
+PASSWORD=$(jq -r '.password // empty' "${CONFIG_PATH}")
+WG_DEFAULT_DNS=$(jq -r '.wg_default_dns // "1.1.1.1"' "${CONFIG_PATH}")
+WG_DEFAULT_ADDRESS=$(jq -r '.wg_default_address // "10.8.0.x"' "${CONFIG_PATH}")
+WG_ALLOWED_IPS=$(jq -r '.wg_allowed_ips // "0.0.0.0/0"' "${CONFIG_PATH}")
+RESET_DATA=$(jq -r '.reset_data // false' "${CONFIG_PATH}")
+
+# Сброс данных при необходимости
+if [ "${RESET_DATA}" = "true" ]; then
+    echo "[INFO] Resetting AmneziaWG configuration data..."
+    rm -rf "${WG_DIR:?}"/*
 fi
 
-bashio::log.info "Detected default network interface: ${DEFAULT_IFACE}"
+# Автоопределение интерфейса внутри контейнера (при host_network: false это eth0)
+IFACE=$(ip -4 route show default | awk '{print $5}' | head -n1)
+[ -z "${IFACE}" ] && IFACE="eth0"
+echo "[INFO] Container default interface: ${IFACE}"
 
-# Читаем настройки из config.yaml аддона (если они заданы)
-export WG_HOST=$(bashio::config 'host')
-export PASSWORD_HASH=$(bashio::config 'password_hash')
-export WG_PORT=$(bashio::config 'port' '51820')
-export WG_DEFAULT_ADDRESS=$(bashio::config 'default_address' '10.8.0.x')
-export WG_DEFAULT_DNS=$(bashio::config 'default_dns' '1.1.1.1, 8.8.8.8')
-export WG_ALLOWED_IPS=$(bashio::config 'allowed_ips' '0.0.0.0/0')
-export WG_PERSISTENT_KEEPALIVE=$(bashio::config 'persistent_keepalive' '25')
-export WG_DEVICE="${DEFAULT_IFACE}"
-export PORT="51821"
-
-# Директория хранения конфигов в постоянном разделе HA OS
-export WG_CONFIG_PATH="/data/wireguard"
-mkdir -p "${WG_CONFIG_PATH}"
-
-# Включаем форвардинг (игнорируем ошибку, если в HA OS уже включено на уровне ядра)
+# Включаем форвардинг IPv4 внутри контейнера
 sysctl -w net.ipv4.ip_forward=1 2>/dev/null || true
 
-# Переопределяем PostUp и PostDown:
-# 1. Вешаем NAT строго на реальный интерфейс (${DEFAULT_IFACE})
-# 2. Правила ip6tables оборачиваем в '|| true', чтобы скрипт не падал, если IPv6 на хосте отключен
-export WG_POST_UP="iptables -A FORWARD -i %i -j ACCEPT; iptables -A FORWARD -o %i -j ACCEPT; iptables -t nat -A POSTROUTING -o ${DEFAULT_IFACE} -j MASQUERADE; ip6tables -A FORWARD -i %i -j ACCEPT 2>/dev/null || true; ip6tables -t nat -A POSTROUTING -o ${DEFAULT_IFACE} -j MASQUERADE 2>/dev/null || true"
-export WG_POST_DOWN="iptables -D FORWARD -i %i -j ACCEPT; iptables -D FORWARD -o %i -j ACCEPT; iptables -t nat -D POSTROUTING -o ${DEFAULT_IFACE} -j MASQUERADE; ip6tables -D FORWARD -i %i -j ACCEPT 2>/dev/null || true; ip6tables -t nat -D POSTROUTING -o ${DEFAULT_IFACE} -j MASQUERADE 2>/dev/null || true"
+# Экспортируем переменные для amnezia-wg-easy
+export WG_HOST="${WG_HOST}"
+export PASSWORD="${PASSWORD}"
+export WG_PORT="51820"
+export PORT="51821"
+export WG_CONFIG_PATH="${WG_DIR}"
+export WG_DEVICE="${IFACE}"
+export WG_DEFAULT_ADDRESS="${WG_DEFAULT_ADDRESS}"
+export WG_DEFAULT_DNS="${WG_DEFAULT_DNS}"
+export WG_ALLOWED_IPS="${WG_ALLOWED_IPS}"
+export WG_PERSISTENT_KEEPALIVE="25"
 
-bashio::log.info "Starting AmneziaWG Easy on ${WG_HOST}:${WG_PORT} (interface ${WG_DEVICE})..."
+# Настраиваем чистый IPv4 NAT без падения на ip6tables
+export WG_POST_UP="iptables -A FORWARD -i %i -j ACCEPT; iptables -A FORWARD -o %i -j ACCEPT; iptables -t nat -A POSTROUTING -o ${IFACE} -j MASQUERADE"
+export WG_POST_DOWN="iptables -D FORWARD -i %i -j ACCEPT; iptables -D FORWARD -o %i -j ACCEPT; iptables -t nat -D POSTROUTING -o ${IFACE} -j MASQUERADE"
 
+# Если wg0.conf уже существует, удаляем из него старые зависшие правила ip6tables
+if [ -f "${WG_DIR}/wg0.conf" ]; then
+    sed -i 's/; ip6tables[^"]*//g' "${WG_DIR}/wg0.conf"
+fi
+
+echo "[INFO] Starting AmneziaWG Easy (Host: ${WG_HOST}, AllowedIPs: ${WG_ALLOWED_IPS})..."
 exec /usr/bin/dumb-init node server.js
