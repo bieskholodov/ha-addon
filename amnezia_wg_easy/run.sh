@@ -11,7 +11,7 @@ fi
 
 # Читаем параметры из конфигурации аддона HA
 export WG_HOST=$(jq -r '.wg_host' $CONFIG_PATH)
-RAW_PASS=$(jq -r '.password_hash // empty' $CONFIG_PATH)
+RAW_PASS=$(jq -r '.password // empty' $CONFIG_PATH)
 export WG_DEFAULT_DNS=$(jq -r '.wg_default_dns' $CONFIG_PATH)
 export WG_DEFAULT_ADDRESS=$(jq -r '.wg_default_address' $CONFIG_PATH)
 RESET_DATA=$(jq -r '.reset_data // false' $CONFIG_PATH)
@@ -22,7 +22,7 @@ if [ -n "$RAW_PASS" ]; then
         export PASSWORD_HASH="$RAW_PASS"
     else
         export PASSWORD="$RAW_PASS"
-        export PASSWORD_HASH=$(cd /app && node -e "console.log(require('bcryptjs').hashSync(process.argv[1], 12))" "$RAW_PASS" 2>/dev/null || echo "")
+        export PASSWORD_HASH=$(cd /app && node -e "console.log(require('bcryptjs').hashSync(process.argv, 12))" "$RAW_PASS" 2>/dev/null || echo "")
     fi
 else
     unset PASSWORD
@@ -64,7 +64,7 @@ fi
 rm -rf /etc/wireguard
 ln -s /config/awg-data /etc/wireguard
 
-echo "Запуск AmneziaWG Easy v1.0.8 для хоста: ${WG_HOST}"
+echo "Запуск AmneziaWG Easy v1.0.9 для хоста: ${WG_HOST}"
 
 cd /app
 if [ -f "/app/server.js" ]; then
