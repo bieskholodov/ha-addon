@@ -10,6 +10,7 @@ mkdir -p "${PERSISTENT_DIR}"
 # Читаем параметры из options.json
 WG_HOST=$(jq -r '.wg_host // empty' "${CONFIG_PATH}")
 PASSWORD=$(jq -r '.password // empty' "${CONFIG_PATH}")
+UI_LANG=$(jq -r '.lang // "ru"' "${CONFIG_PATH}")
 WG_DEFAULT_DNS=$(jq -r '.wg_default_dns // "1.1.1.1"' "${CONFIG_PATH}")
 WG_DEFAULT_ADDRESS=$(jq -r '.wg_default_address // "10.8.0.x"' "${CONFIG_PATH}")
 WG_ALLOWED_IPS=$(jq -r '.wg_allowed_ips // "0.0.0.0/0"' "${CONFIG_PATH}")
@@ -33,8 +34,8 @@ echo "[INFO] Container default interface: ${IFACE}"
 # Включаем форвардинг IPv4
 sysctl -w net.ipv4.ip_forward=1 2>/dev/null || true
 
-# Жёстко задаем русский язык для веб-панели w0rng/amnezia-wg-easy
-export LANG="ru"
+# Устанавливаем выбранный язык интерфейса
+export LANG="${UI_LANG}"
 
 # Переменные для amnezia-wg-easy
 export WG_HOST="${WG_HOST}"
