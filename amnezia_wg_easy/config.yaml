@@ -1,6 +1,6 @@
 name: "AmneziaWG Easy"
 description: "VPN-сервер AmneziaWG с русским интерфейсом, QR-кодами и статистикой"
-version: "1.0.5"
+version: "1.0.6"
 slug: "amnezia_wg_easy"
 init: false
 arch:
@@ -32,8 +32,10 @@ options:
   password_hash: ""
   wg_default_dns: "1.1.1.1"
   wg_default_address: "10.8.0.x"
+  reset_data: false
 schema:
   wg_host: str
   password_hash: str?
   wg_default_dns: str
   wg_default_address: str
+  reset_data: bool
