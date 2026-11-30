@@ -1,5 +1,5 @@
 name: WG Easy 15+
-version: "15.5.8"
+version: "15.5.9"
 upstream: 15.5.0
 slug: wgeasy15plus
 description: >-
@@ -21,9 +21,11 @@ map:
 options:
   INIT_USERNAME: ""
   INIT_PASSWORD: ""
+  INIT_HOST: ""
 schema:
   INIT_USERNAME: str?
   INIT_PASSWORD: password?
+  INIT_HOST: str?
 boot: auto
 startup: services
 ingress: true
