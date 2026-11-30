@@ -3,6 +3,12 @@ set -e
 
 CONFIG_PATH=/data/options.json
 
+# Переключаем iptables на nftables-бэкенд для совместимости с ядром HAOS
+if [ -f /sbin/iptables-nft ]; then
+    ln -sf /sbin/iptables-nft /sbin/iptables
+    ln -sf /sbin/ip6tables-nft /sbin/ip6tables
+fi
+
 # Читаем параметры из конфигурации аддона HA
 export WG_HOST=$(jq -r '.wg_host' $CONFIG_PATH)
 export PASSWORD_HASH=$(jq -r '.password_hash // empty' $CONFIG_PATH)
@@ -27,7 +33,7 @@ mkdir -p /config/awg-data
 rm -rf /etc/wireguard
 ln -s /config/awg-data /etc/wireguard
 
-echo "Запуск AmneziaWG Easy (RU + QR) для хоста: ${WG_HOST}"
+echo "Запуск AmneziaWG Easy v1.0.5 (RU + QR + nftables) для хоста: ${WG_HOST}"
 
 cd /app
 if [ -f "/app/server.js" ]; then
