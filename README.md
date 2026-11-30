@@ -18,6 +18,11 @@ All-in-one WireGuard VPN server with a modern web-based admin UI and Home Assist
 * **Features:** One-click client management, instant QR codes in the browser, real-time traffic statistics, IPv6 support, and `nftables` compatibility for modern Home Assistant OS kernels (6.18+).
 * **Easy Initial Setup:** Configure admin credentials, external host, and UDP port directly from the add-on configuration tab (with English and Russian localization).
 
+### 4. [AmneziaWG Easy](./amnezia_wg_easy)
+All-in-one AmneziaWG VPN server with advanced traffic obfuscation (DPI bypass) and a built-in management Web UI.
+* **Features:** Traffic obfuscation (`Jc`, `Jmin`, `Jmax`, `S1`, `S2`, `H1–H4`) to bypass Deep Packet Inspection, instant QR codes, `.conf` file downloads, real-time traffic statistics, and `nftables` compatibility for Home Assistant OS.
+* **Easy Initial Setup:** Configure your external host/DDNS, masked Web UI password, default DNS, and VPN subnet directly from the add-on configuration tab (with English and Russian localization).
+
 ---
 
 ## Installation
@@ -30,11 +35,11 @@ All-in-one WireGuard VPN server with a modern web-based admin UI and Home Assist
    https://github.com/bieskholodov/ha-addon/
    ```
 5. Click **Add**, close the dialog, and refresh the Add-on Store page.
-6. Find **Webmin**, **XFCE**, or **WG Easy 15+** in the list and click **Install**.
+6. Find **Webmin**, **XFCE**, **WG Easy 15+**, or **AmneziaWG Easy** in the list and click **Install**.
 
 ---
 
 ## Security & Support
 
 * **High Privileges:** These add-ons are designed for advanced system administration and networking, requiring elevated container privileges (`host_network`, `NET_ADMIN`, `SYS_ADMIN`, `SYS_MODULE`, `full_access`, `apparmor: false`). A low security rating (1–2 out of 8) in Home Assistant is expected due to these required system capabilities.
-* **Network Safety:** Never expose administration add-on ports (such as Webmin or XFCE) directly to the public internet. Always use a VPN (such as **WG Easy 15+** or Tailscale) for remote access.
+* **Network Safety:** Never expose administration add-on ports (such as Webmin or XFCE) directly to the public internet. Always use a VPN (such as **AmneziaWG Easy**, **WG Easy 15+**, or Tailscale) for remote access.
