@@ -15,7 +15,7 @@ privileged:
   - SYS_MODULE
 devices:
   - /dev/net/tun
-webui: "http://[HOST]:51821"
+webui: "http://[HOST]:[PORT:51821]"
 map:
   - type: addon_config
     read_only: false
