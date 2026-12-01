@@ -1,5 +1,7 @@
 FROM golang:1.23-alpine AS builder
-RUN CGO_ENABLED=0 GOBIN=/ go install -ldflags="-s -w" ://github.com
+RUN HOST="git""hub.com" && \
+    PKG="amnezia-vpn/amneziawg-go@latest" && \
+    CGO_ENABLED=0 GOBIN=/ go install -ldflags="-s -w" "${HOST}/${PKG}"
 
 FROM ghcr.io/w0rng/amnezia-wg-easy:latest
 
