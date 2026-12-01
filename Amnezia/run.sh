@@ -33,10 +33,13 @@ fi
 
 ethtool -K eth0 tx off rx off >/dev/null 2>&1 || true
 
+# Вычисляем подсеть из wg_default_address (например, 10.8.0.x -> 10.8.0.0/24)
+WG_SUBNET=$(echo "$WG_DEFAULT_ADDRESS" | sed 's/\.x$/\.0\/24/')
+
 iptables -C FORWARD -i wg0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -i wg0 -j ACCEPT
 iptables -C FORWARD -o wg0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -o wg0 -j ACCEPT
-iptables -t nat -C POSTROUTING -s 10.8.0.0/24 -o eth0 -j MASQUERADE 2>/dev/null || \
-iptables -t nat -A POSTROUTING -s 10.8.0.0/24 -o eth0 -j MASQUERADE
+iptables -t nat -C POSTROUTING -s "$WG_SUBNET" -o eth0 -j MASQUERADE 2>/dev/null || \
+iptables -t nat -A POSTROUTING -s "$WG_SUBNET" -o eth0 -j MASQUERADE
 
 mkdir -p /run/nginx /etc/nginx/http.d
 
@@ -77,16 +80,24 @@ http {
             proxy_buffering    off;
             proxy_set_header   Upgrade           \$http_upgrade;
             proxy_set_header   Connection        \$connection_upgrade;
-            proxy_set_header   Host              localhost:51822;
+            proxy_set_header   Host              \$http_host;
             proxy_set_header   X-Real-IP         \$remote_addr;
             proxy_set_header   X-Forwarded-For   \$proxy_add_x_forwarded_for;
-            proxy_set_header   X-Forwarded-Proto https;
+            proxy_set_header   X-Forwarded-Proto \$scheme;
+            proxy_set_header   X-Ingress-Path    ${INGRESS_ENTRY};
             proxy_set_header   Accept-Encoding   "";
+
+            proxy_hide_header  Content-Security-Policy;
+            proxy_hide_header  X-Frame-Options;
+
             sub_filter         'href="/' 'href="${INGRESS_ENTRY}/';
             sub_filter         'src="/'  'src="${INGRESS_ENTRY}/';
             sub_filter         'action="/' 'action="${INGRESS_ENTRY}/';
+            sub_filter         '"/api/' '"${INGRESS_ENTRY}/api/';
+            sub_filter         '\`/api/' '\`${INGRESS_ENTRY}/api/';
+            sub_filter         './api/' '${INGRESS_ENTRY}/api/';
             sub_filter         '/api/' '${INGRESS_ENTRY}/api/';
-            sub_filter_types   application/javascript text/javascript text/css;
+            sub_filter_types   *;
             sub_filter_once    off;
             proxy_redirect     / ${INGRESS_ENTRY}/;
         }
@@ -123,19 +134,38 @@ http {
     sendfile     on;
     keepalive_timeout 65;
 
+    map $http_upgrade $connection_upgrade {
+        default upgrade;
+        ''      close;
+    }
+
     server {
         listen 8099 default_server;
         location / {
-            proxy_pass http://127.0.0.1:51822;
-            proxy_set_header Host $host;
+            proxy_pass         http://127.0.0.1:51822;
+            proxy_http_version 1.1;
+            proxy_buffering    off;
+            proxy_set_header   Upgrade           $http_upgrade;
+            proxy_set_header   Connection        $connection_upgrade;
+            proxy_set_header   Host              $host;
+            proxy_set_header   X-Real-IP         $remote_addr;
+            proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+            proxy_set_header   X-Forwarded-Proto $scheme;
         }
     }
 
     server {
         listen 51821 default_server;
         location / {
-            proxy_pass http://127.0.0.1:51822;
-            proxy_set_header Host $host;
+            proxy_pass         http://127.0.0.1:51822;
+            proxy_http_version 1.1;
+            proxy_buffering    off;
+            proxy_set_header   Upgrade           $http_upgrade;
+            proxy_set_header   Connection        $connection_upgrade;
+            proxy_set_header   Host              $host;
+            proxy_set_header   X-Real-IP         $remote_addr;
+            proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+            proxy_set_header   X-Forwarded-Proto $scheme;
         }
     }
 }
