@@ -1,0 +1,37 @@
+name: "AmneziaWG Easy"
+version: "2.2.2"
+slug: "amnezia_wg_easy"
+description: "AmneziaWG + UI in one: VPN server with DPI traffic obfuscation, QR codes, and web management"
+init: false
+arch:
+  - amd64
+  - aarch64
+startup: services
+boot: auto
+host_network: true
+privileged:
+  - NET_ADMIN
+  - SYS_MODULE
+devices:
+  - /dev/net/tun
+webui: "http://[HOST]:51821"
+map:
+  - addon_config:rw
+options:
+  wg_host: ""
+  password: ""
+  wg_port: 51820
+  lang: "ru"
+  wg_default_dns: "1.1.1.1"
+  wg_default_address: "10.8.0.x"
+  wg_allowed_ips: "0.0.0.0/0"
+  reset_data: false
+schema:
+  wg_host: str
+  password: password
+  wg_port: port
+  lang: list(ru|en|ro|uk|be|de|fr|es|it|pt|pl|tr|zh)
+  wg_default_dns: str
+  wg_default_address: str
+  wg_allowed_ips: str
+  reset_data: bool
