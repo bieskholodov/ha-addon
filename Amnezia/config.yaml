@@ -1,5 +1,5 @@
 name: "AmneziaWG Easy"
-version: "4.2.7"
+version: "4.3.0"
 slug: "amnezia_wg_easy"
 description: "AmneziaWG + UI in one: VPN server with DPI traffic obfuscation, QR codes, and web management"
 url: "https://github.com"
@@ -9,14 +9,23 @@ arch:
   - aarch64
 startup: services
 boot: auto
-host_network: true
+ports:
+  51820/udp: 51820
+  51821/tcp: 51821
+ports_description:
+  51820/udp: "AmneziaWG: пробросьте этот UDP-порт на роутере"
+  51821/tcp: "Web UI: порт веб-интерфейса (опционально при использовании Ingress)"
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:shield-key
+panel_title: AmneziaWG
+webui: "http://[HOST]:[PORT:51821]"
 kernel_modules: true
 privileged:
   - NET_ADMIN
   - SYS_MODULE
 devices:
   - /dev/net/tun
-webui: "http://[HOST]:[PORT:51821]"
 map:
   - type: app_config
     read_only: false
