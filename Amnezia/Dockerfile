@@ -1,4 +1,4 @@
-FROM golang:1.23-alpine AS builder
+FROM golang:1.25-alpine AS builder
 RUN HOST="git""hub.com" && \
     PKG="amnezia-vpn/amneziawg-go@latest" && \
     CGO_ENABLED=0 GOBIN=/ go install -ldflags="-s -w" "${HOST}/${PKG}"
