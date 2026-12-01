@@ -1,3 +1,4 @@
+cat << 'EOF_SCRIPT' > run.sh
 #!/bin/sh
 set -e
 
@@ -254,3 +255,4 @@ export UI_SHOW_UPDATE="false"
 if [ -n "$PASSWORD" ]; then
     export PASSWORD="$PASSWORD"
     export INIT_ENABLED="true"
+    export INIT_USERNAME="admin"
