@@ -1,6 +1,6 @@
 name: "AmneziaWG Easy"
 description: "AmneziaWG + UI in one: VPN server with DPI traffic obfuscation, QR codes, and web management"
-version: "1.1.9"
+version: "1.2.0"
 slug: "amnezia_wg_easy"
 init: false
 arch:
@@ -8,19 +8,13 @@ arch:
   - aarch64
 startup: services
 boot: auto
-host_network: false
+host_network: true
 privileged:
   - NET_ADMIN
-  - SYS_ADMIN
+  - SYS_MODULE
 devices:
   - /dev/net/tun
-ports:
-  51820/udp: 51820
-  51821/tcp: 51821
-ports_description:
-  51820/udp: "Порт VPN-туннеля AmneziaWG"
-  51821/tcp: "Веб-интерфейс управления"
-webui: "http://[HOST]:[PORT:51821]"
+webui: "http://[HOST]:51821"
 map:
   - addon_config:rw
 options:
