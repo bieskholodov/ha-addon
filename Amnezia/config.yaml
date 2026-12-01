@@ -18,6 +18,7 @@ webui: "http://[HOST]:51821"
 map:
   - type: addon_config
     read_only: false
+    path: /etc/wireguard
 options:
   wg_host: ""
   password: ""
