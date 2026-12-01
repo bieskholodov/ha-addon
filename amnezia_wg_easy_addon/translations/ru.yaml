@@ -1,0 +1,25 @@
+configuration:
+  wg_host:
+    name: Внешний хост (IP или DDNS)
+    description: Публичный IP-адрес или домен, по которому клиенты будут подключаться к VPN.
+  password:
+    name: Пароль веб-интерфейса
+    description: Пароль для входа в панель управления AmneziaWG Easy (порт 51821).
+  wg_port:
+    name: Порт VPN (UDP)
+    description: Внешний UDP-порт для подключений AmneziaWG (по умолчанию 51820).
+  lang:
+    name: Язык интерфейса
+    description: Язык веб-панели управления.
+  wg_default_dns:
+    name: DNS-серверы по умолчанию
+    description: DNS, выдаваемые клиентам при подключении (например, 1.1.1.1).
+  wg_default_address:
+    name: Подсеть VPN
+    description: Диапазон внутренних IP-адресов клиентов (например, 10.8.0.x).
+  wg_allowed_ips:
+    name: Разрешённые IP (AllowedIPs)
+    description: Маршрутизируемый трафик (0.0.0.0/0 — весь трафик через VPN).
+  reset_data:
+    name: Сбросить настройки и ключи
+    description: Включите и перезапустите аддон, чтобы удалить текущую конфигурацию и создать новую (не забудьте выключить после сброса).
