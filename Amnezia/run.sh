@@ -33,11 +33,20 @@ if [ -f /etc/wireguard/wg0.conf ]; then
     sed -i 's/-o enp2s0/-o eth0/g' /etc/wireguard/wg0.conf
 fi
 
-sysctl -w net.ipv4.ip_forward=1 >/dev/null 2>&1 || true
-sysctl -w net.ipv4.conf.all.src_valid_mark=1 >/dev/null 2>&1 || true
-sysctl -w net.ipv4.conf.all.rp_filter=0 >/dev/null 2>&1 || true
-sysctl -w net.ipv4.conf.default.rp_filter=0 >/dev/null 2>&1 || true
-sysctl -w net.ipv4.conf.eth0.rp_filter=0 >/dev/null 2>&1 || true
+# Принудительно запускаем userspace amneziawg-go вместо стандартного модуля ядра wireguard
+export WG_I_PREFER_BUGGY_USERSPACE_TO_POLISHED_KMOD=1
+
+# Отключаем TX checksum offloading на eth0 и в фоне на wg0 после его создания
+ethtool -K eth0 tx off rx off >/dev/null 2>&1 || true
+(
+    for i in $(seq 1 30); do
+        if ip link show wg0 >/dev/null 2>&1; then
+            ethtool -K wg0 tx off rx off >/dev/null 2>&1 || true
+            break
+        fi
+        sleep 1
+    done
+) &
 
 iptables -C FORWARD -i wg0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -i wg0 -j ACCEPT
 iptables -C FORWARD -o wg0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -o wg0 -j ACCEPT
