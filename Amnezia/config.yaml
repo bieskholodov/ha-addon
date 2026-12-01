@@ -24,6 +24,7 @@ kernel_modules: true
 privileged:
   - NET_ADMIN
   - SYS_MODULE
+  - SYS_ADMIN
 devices:
   - /dev/net/tun
 map:
