@@ -16,7 +16,8 @@ devices:
   - /dev/net/tun
 webui: "http://[HOST]:51821"
 map:
-  - addon_config:rw
+  - type: addon_config
+    read_only: false
 options:
   wg_host: ""
   password: ""
