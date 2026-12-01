@@ -1,6 +1,6 @@
 name: "Webmin"
 description: "Web interface for managing Samba, SSH, FTP, NFS, and Cron"
-version: "2.7124"
+version: "2.7125"
 slug: "webmin"
 url: "https://github.com"
 init: false
