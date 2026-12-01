@@ -15,6 +15,7 @@ WG_PORT=$(jq -r '.wg_port // 51820' "$CONFIG_PATH")
 LANG_UI=$(jq -r '.lang // "ru"' "$CONFIG_PATH")
 WG_DEFAULT_DNS=$(jq -r '.wg_default_dns // "1.1.1.1"' "$CONFIG_PATH")
 WG_DEFAULT_ADDRESS=$(jq -r '.wg_default_address // "10.8.0.x"' "$CONFIG_PATH")
+WG_DEFAULT_ADDRESS_V6=$(jq -r '.wg_default_address_v6 // "fd58:baa6:dead::x"' "$CONFIG_PATH")
 WG_ALLOWED_IPS=$(jq -r '.wg_allowed_ips // "0.0.0.0/0, ::/0"' "$CONFIG_PATH")
 RESET_DATA=$(jq -r '.reset_data // false' "$CONFIG_PATH")
 
@@ -33,23 +34,22 @@ fi
 
 ethtool -K eth0 tx off rx off >/dev/null 2>&1 || true
 
-# Включаем пересылку пакетов IPv4 и IPv6 внутри контейнера
+# Включаем пересылку пакетов IPv4 и IPv6
 sysctl -w net.ipv4.ip_forward=1 >/dev/null 2>&1 || true
 sysctl -w net.ipv6.conf.all.forwarding=1 >/dev/null 2>&1 || true
 sysctl -w net.ipv6.conf.default.forwarding=1 >/dev/null 2>&1 || true
 
-# Вычисляем подсеть IPv4 из wg_default_address (например, 10.8.0.x -> 10.8.0.0/24)
+# Вычисляем подсети IPv4 и IPv6
 WG_SUBNET=$(echo "$WG_DEFAULT_ADDRESS" | sed 's/\.x$/\.0\/24/')
-# Подсеть IPv6 по умолчанию в AmneziaWG Easy
-WG_SUBNET_V6="fd58:baa6:dead::/64"
+WG_SUBNET_V6=$(echo "$WG_DEFAULT_ADDRESS_V6" | sed 's/::x$/::\/64/')
 
-# Правила IPv4
+# Правила IPv4 внутри контейнера
 iptables -C FORWARD -i wg0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -i wg0 -j ACCEPT
 iptables -C FORWARD -o wg0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -o wg0 -j ACCEPT
 iptables -t nat -C POSTROUTING -s "$WG_SUBNET" -o eth0 -j MASQUERADE 2>/dev/null || \
 iptables -t nat -A POSTROUTING -s "$WG_SUBNET" -o eth0 -j MASQUERADE
 
-# Правила IPv6 (NAT66 + FORWARD)
+# Правила IPv6 (NAT66) внутри контейнера
 ip6tables -C FORWARD -i wg0 -j ACCEPT 2>/dev/null || ip6tables -I FORWARD 1 -i wg0 -j ACCEPT
 ip6tables -C FORWARD -o wg0 -j ACCEPT 2>/dev/null || ip6tables -I FORWARD 1 -o wg0 -j ACCEPT
 ip6tables -t nat -C POSTROUTING -s "$WG_SUBNET_V6" -o eth0 -j MASQUERADE 2>/dev/null || \
@@ -193,10 +193,14 @@ export LANG="$LANG_UI"
 export LANGUAGE="$LANG_UI"
 export WG_DEFAULT_DNS="$WG_DEFAULT_DNS"
 export WG_DEFAULT_ADDRESS="$WG_DEFAULT_ADDRESS"
+export WG_ENABLE_IPV6="true"
+export WG_DEFAULT_ADDRESS_V6="$WG_DEFAULT_ADDRESS_V6"
 export WG_ALLOWED_IPS="$WG_ALLOWED_IPS"
 export WG_DEFAULT_DEVICE="eth0"
 export WG_DEVICE="eth0"
 export UI_SHOW_UPDATE="false"
+export WG_POST_UP="iptables -t nat -A POSTROUTING -s ${WG_SUBNET} -o eth0 -j MASQUERADE; iptables -A INPUT -p udp --dport ${WG_PORT} -j ACCEPT; iptables -A FORWARD -i wg0 -j ACCEPT; iptables -A FORWARD -o wg0 -j ACCEPT; ip6tables -t nat -A POSTROUTING -s ${WG_SUBNET_V6} -o eth0 -j MASQUERADE; ip6tables -A FORWARD -i wg0 -j ACCEPT; ip6tables -A FORWARD -o wg0 -j ACCEPT;"
+export WG_POST_DOWN="iptables -t nat -D POSTROUTING -s ${WG_SUBNET} -o eth0 -j MASQUERADE; iptables -D INPUT -p udp --dport ${WG_PORT} -j ACCEPT; iptables -D FORWARD -i wg0 -j ACCEPT; iptables -D FORWARD -o wg0 -j ACCEPT; ip6tables -t nat -D POSTROUTING -s ${WG_SUBNET_V6} -o eth0 -j MASQUERADE; ip6tables -D FORWARD -i wg0 -j ACCEPT; ip6tables -D FORWARD -o wg0 -j ACCEPT;"
 
 if [ -n "$PASSWORD" ]; then
     export PASSWORD="$PASSWORD"
