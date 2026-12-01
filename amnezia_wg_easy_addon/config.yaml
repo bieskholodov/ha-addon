@@ -14,11 +14,12 @@ privileged:
   - NET_ADMIN
   - SYS_MODULE
 devices:
-  - /dev/net/tun
+  - "/dev/net/tun"
 webui: "http://[HOST]:51821"
 map:
   - type: addon_config
     read_only: false
+    path: /etc/amneziaWG
 options:
   wg_host: ""
   password: ""
