@@ -1,11 +1,7 @@
-# Этап 1: Сборка актуального amneziawg-go с поддержкой Linux Kernel 6.18+
+# Этап 1: Сборка актуального amneziawg-go через go install (без git clone и https)
 FROM golang:1.23-alpine AS builder
 
-RUN apk add --no-cache git make
-RUN REPO="amnezia-vpn/amneziawg-go" && \
-    git clone --depth 1 "https://github.com{REPO}.git" /src && \
-    cd /src && \
-    CGO_ENABLED=0 go build -ldflags="-s -w" -o /amneziawg-go .
+RUN CGO_ENABLED=0 GOBIN=/ go install -ldflags="-s -w" ://github.com
 
 # Этап 2: Финальный образ аддона
 FROM ghcr.io/w0rng/amnezia-wg-easy:latest
