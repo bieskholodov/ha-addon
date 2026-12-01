@@ -44,11 +44,6 @@ options:
   enable_ftp: true
   enable_cron: true
   enable_nfs: true
-  nfs_exports:
-    - path: /media/HA-Backups
-      pseudo: /HA-Backups
-      access_type: RW
-      clients: "*"
 schema:
   password: password
   ssl: bool
@@ -64,3 +59,7 @@ schema:
       pseudo: str
       access_type: list(RW|RO)
       clients: str?
+    - path: /media/HA-Backups
+      pseudo: /HA-Backups
+      access_type: RW
+      clients: "*"
