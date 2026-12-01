@@ -1,6 +1,6 @@
 FROM ghcr.io/w0rng/amnezia-wg-easy:latest
 
-RUN apk add --no-cache jq iptables ip6tables bash curl iproute2 && \
+RUN apk add --no-cache jq iptables ip6tables bash curl iproute2 nginx && \
     NFT_BIN=$(command -v xtables-nft-multi || echo "/sbin/xtables-nft-multi") && \
     for cmd in iptables iptables-save iptables-restore ip6tables ip6tables-save ip6tables-restore; do \
         ln -sf "$NFT_BIN" "/sbin/${cmd}"; \
@@ -12,4 +12,5 @@ RUN chmod a+x /run.sh
 
 ENTRYPOINT []
 CMD [ "/run.sh" ]
+
 
