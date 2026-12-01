@@ -15,7 +15,7 @@ WG_PORT=$(jq -r '.wg_port // 51820' "$CONFIG_PATH")
 LANG_UI=$(jq -r '.lang // "ru"' "$CONFIG_PATH")
 WG_DEFAULT_DNS=$(jq -r '.wg_default_dns // "1.1.1.1"' "$CONFIG_PATH")
 WG_DEFAULT_ADDRESS=$(jq -r '.wg_default_address // "10.8.0.x"' "$CONFIG_PATH")
-WG_ALLOWED_IPS=$(jq -r '.wg_allowed_ips // "0.0.0.0/0"' "$CONFIG_PATH")
+WG_ALLOWED_IPS=$(jq -r '.wg_allowed_ips // "0.0.0.0/0, ::/0"' "$CONFIG_PATH")
 RESET_DATA=$(jq -r '.reset_data // false' "$CONFIG_PATH")
 
 if [ -z "$WG_HOST" ]; then
@@ -33,13 +33,27 @@ fi
 
 ethtool -K eth0 tx off rx off >/dev/null 2>&1 || true
 
-# Вычисляем подсеть из wg_default_address (например, 10.8.0.x -> 10.8.0.0/24)
-WG_SUBNET=$(echo "$WG_DEFAULT_ADDRESS" | sed 's/\.x$/\.0\/24/')
+# Включаем пересылку пакетов IPv4 и IPv6 внутри контейнера
+sysctl -w net.ipv4.ip_forward=1 >/dev/null 2>&1 || true
+sysctl -w net.ipv6.conf.all.forwarding=1 >/dev/null 2>&1 || true
+sysctl -w net.ipv6.conf.default.forwarding=1 >/dev/null 2>&1 || true
 
+# Вычисляем подсеть IPv4 из wg_default_address (например, 10.8.0.x -> 10.8.0.0/24)
+WG_SUBNET=$(echo "$WG_DEFAULT_ADDRESS" | sed 's/\.x$/\.0\/24/')
+# Подсеть IPv6 по умолчанию в AmneziaWG Easy
+WG_SUBNET_V6="fd58:baa6:dead::/64"
+
+# Правила IPv4
 iptables -C FORWARD -i wg0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -i wg0 -j ACCEPT
 iptables -C FORWARD -o wg0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -o wg0 -j ACCEPT
 iptables -t nat -C POSTROUTING -s "$WG_SUBNET" -o eth0 -j MASQUERADE 2>/dev/null || \
 iptables -t nat -A POSTROUTING -s "$WG_SUBNET" -o eth0 -j MASQUERADE
+
+# Правила IPv6 (NAT66 + FORWARD)
+ip6tables -C FORWARD -i wg0 -j ACCEPT 2>/dev/null || ip6tables -I FORWARD 1 -i wg0 -j ACCEPT
+ip6tables -C FORWARD -o wg0 -j ACCEPT 2>/dev/null || ip6tables -I FORWARD 1 -o wg0 -j ACCEPT
+ip6tables -t nat -C POSTROUTING -s "$WG_SUBNET_V6" -o eth0 -j MASQUERADE 2>/dev/null || \
+ip6tables -t nat -A POSTROUTING -s "$WG_SUBNET_V6" -o eth0 -j MASQUERADE
 
 mkdir -p /run/nginx /etc/nginx/http.d
 
