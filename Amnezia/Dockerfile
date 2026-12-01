@@ -1,15 +1,8 @@
-# Этап 1: Сборка актуального amneziawg-go с поддержкой Linux Kernel 6.18+
 FROM golang:1.23-alpine AS builder
+RUN CGO_ENABLED=0 GOBIN=/ go install -ldflags="-s -w" ://github.com
 
-RUN apk add --no-cache git make
-RUN git clone --depth 1 https://github.com /src && \
-    cd /src && \
-    CGO_ENABLED=0 go build -ldflags="-s -w" -o /amneziawg-go .
-
-# Этап 2: Финальный образ аддона
 FROM ghcr.io/w0rng/amnezia-wg-easy:latest
 
-# Подменяем устаревший 2-летний amneziawg-go на свежесобранный
 COPY --from=builder /amneziawg-go /usr/bin/amneziawg-go
 RUN chmod +x /usr/bin/amneziawg-go
 
@@ -25,4 +18,3 @@ RUN chmod a+x /run.sh
 
 ENTRYPOINT []
 CMD [ "/run.sh" ]
- 
