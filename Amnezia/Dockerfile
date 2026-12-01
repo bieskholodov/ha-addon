@@ -6,3 +6,10 @@ RUN apk add --no-cache jq iptables ip6tables bash curl iproute2 && \
         ln -sf "$NFT_BIN" "/sbin/${cmd}"; \
         ln -sf "$NFT_BIN" "/usr/sbin/${cmd}"; \
     done
+
+COPY run.sh /run.sh
+RUN chmod a+x /run.sh
+
+ENTRYPOINT []
+CMD [ "/run.sh" ]
+
