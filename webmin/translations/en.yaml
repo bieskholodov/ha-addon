@@ -2,9 +2,9 @@ configuration:
   password:
     name: Root password
     description: >-
-      Password used to log in as the root user in the Webmin web interface,
+      Password for logging in as the root user in the Webmin web interface,
       as well as for SSH, Samba, and FTP access. Do not leave the default
-      (changeme) password in production.
+      password (changeme) in production use.
   ssl:
     name: Enable SSL (HTTPS)
     description: >-
@@ -12,29 +12,43 @@ configuration:
   certfile:
     name: SSL certificate file
     description: >-
-      Certificate file located in the /ssl directory (default: fullchain.pem).
-      Falls back to a self-signed certificate if the file is not found.
+      Certificate file in the /ssl directory (default: fullchain.pem).
+      If the file is not found, a self-signed certificate will be used.
   keyfile:
     name: SSL private key file
     description: >-
-      Private key file located in the /ssl directory (default: privkey.pem).
+      Private key file in the /ssl directory (default: privkey.pem).
   enable_ssh:
     name: Enable SSH / SFTP
     description: >-
-      Start the OpenSSH server on TCP port 22 for remote terminal and SFTP access.
+      Starts the OpenSSH server on TCP port 22 for remote terminal and SFTP access.
   enable_samba:
     name: Enable Samba (SMB)
     description: >-
-      Start Windows/macOS network file sharing on TCP ports 139, 445 and UDP ports 137, 138.
+      Starts network file sharing for Windows and macOS (TCP ports 139, 445 and UDP ports 137, 138).
   enable_ftp:
     name: Enable FTP
     description: >-
-      Start the vsftpd FTP server on TCP port 21 (passive ports 21100-21110).
+      Starts the vsftpd FTP server on TCP port 21 (passive ports 21100-21110).
   enable_nfs:
     name: Enable NFS
     description: >-
-      Start the NFS-Ganesha server and rpcbind on TCP/UDP ports 111 and 2049.
+      Starts the Ganesha NFS server and rpcbind service on TCP/UDP ports 111 and 2049.
   enable_cron:
     name: Enable Cron
     description: >-
-      Start the background task scheduler configurable via Webmin.
+      Starts the background task scheduler configurable via the Webmin interface.
+  nfs_exports:
+    name: NFS shared folders (Exports)
+    description: >-
+      List of local directories to be shared via the NFS protocol.
+      If a directory does not exist, it will be created automatically on startup.
+    fields:
+      path:
+        name: Local disk path
+        description: >-
+          Actual path to the directory inside the container/host (e.g., /media/HA-Backups).
+      pseudo:
+        name: Virtual path (Pseudo)
+        description: >-
+          Path used by NFSv4 clients to mount the share (e.g., /HA-Backups).
