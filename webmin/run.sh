@@ -13,7 +13,8 @@ done
 # 1. Постоянное хранилище и симлинки
 P="/data/webmin_persist"
 mkdir -p "$P"/{etc_webmin,cron_tabs,etc_samba,var_lib_samba,etc_ssh,root_ssh,etc_ftp,etc_ganesha} \
-         /var/spool/cron /var/log/samba /run/samba /run/sshd /var/run/vsftpd/empty /run/sendsigs.omit.d /var/run/ganesha /var/log/ganesha
+         /var/spool/cron /var/log/samba /run/samba /run/sshd /var/run/vsftpd/empty /run/sendsigs.omit.d \
+         /var/run/ganesha /var/log/ganesha /run/dbus /run/rpcbind
 
 for pair in "/etc/webmin:etc_webmin" "/var/spool/cron/crontabs:cron_tabs" "/etc/samba:etc_samba" "/var/lib/samba:var_lib_samba" "/etc/ssh:etc_ssh" "/root/.ssh:root_ssh" "/etc/ganesha:etc_ganesha"; do
     sys="${pair%%:*}"; sub="${pair##*:}"
@@ -48,11 +49,27 @@ if [ ! -f "$P/etc_samba/smb.conf" ] || ! grep -q "\[media\]" "$P/etc_samba/smb.c
     done
 fi
 
-if [ ! -f "$P/etc_ganesha/ganesha.conf" ]; then
-    printf "NFS_Core_Param {\n    Enable_NLM = false;\n    Enable_RQUOTA = false;\n    Protocols = 3, 4;\n}\n" > "$P/etc_ganesha/ganesha.conf"
+# Генерация ganesha.conf из настроек аддона (если задан список nfs_exports) или создание шаблона
+if bashio::config.has_value 'nfs_exports'; then
+    printf "NFS_Core_Param {\n    mount_path_pseudo = true;\n    Enable_NLM = false;\n    Enable_RQUOTA = false;\n    Protocols = 3, 4;\n}\n" > "$P/etc_ganesha/ganesha.conf"
+    id=1
+    for export_item in $(bashio::config 'nfs_exports|keys'); do
+        EXP_PATH=$(bashio::config "nfs_exports[${export_item}].path")
+        EXP_PSEUDO=$(bashio::config "nfs_exports[${export_item}].pseudo")
+        EXP_ACCESS=$(bashio::config "nfs_exports[${export_item}].access_type" "RW")
+        EXP_CLIENTS=$(bashio::config "nfs_exports[${export_item}].clients" "*")
+
+        mkdir -p "$EXP_PATH"
+        printf "\nEXPORT {\n    Export_Id = %d;\n    Path = %s;\n    Pseudo = %s;\n    Protocols = 3, 4;\n    Access_Type = %s;\n    Squash = No_Root_Squash;\n    SecType = sys;\n    Disable_ACL = true;\n    Transports = TCP, UDP;\n    FSAL { Name = VFS; }\n    CLIENT { Clients = %s; Access_Type = %s; Squash = No_Root_Squash; }\n}\n" \
+               "$id" "$EXP_PATH" "$EXP_PSEUDO" "$EXP_ACCESS" "$EXP_CLIENTS" "$EXP_ACCESS" >> "$P/etc_ganesha/ganesha.conf"
+        id=$((id+1))
+    done
+elif [ ! -f "$P/etc_ganesha/ganesha.conf" ]; then
+    printf "NFS_Core_Param {\n    mount_path_pseudo = true;\n    Enable_NLM = false;\n    Enable_RQUOTA = false;\n    Protocols = 3, 4;\n}\n" > "$P/etc_ganesha/ganesha.conf"
     id=1
     for s in media share; do
-        printf "EXPORT {\n    Export_Id = %d;\n    Path = /%s;\n    Pseudo = /%s;\n    Access_Type = RW;\n    Squash = No_Root_Squash;\n    SecType = sys;\n    Disable_ACL = true;\n    Transports = TCP, UDP;\n    FSAL { Name = VFS; }\n    CLIENT { Clients = *; Access_Type = RW; Squash = No_Root_Squash; }\n}\n" "$id" "$s" "$s" >> "$P/etc_ganesha/ganesha.conf"
+        mkdir -p "/$s"
+        printf "\nEXPORT {\n    Export_Id = %d;\n    Path = /%s;\n    Pseudo = /%s;\n    Protocols = 3, 4;\n    Access_Type = RW;\n    Squash = No_Root_Squash;\n    SecType = sys;\n    Disable_ACL = true;\n    Transports = TCP, UDP;\n    FSAL { Name = VFS; }\n    CLIENT { Clients = *; Access_Type = RW; Squash = No_Root_Squash; }\n}\n" "$id" "$s" "$s" >> "$P/etc_ganesha/ganesha.conf"
         id=$((id+1))
     done
 fi
@@ -110,6 +127,8 @@ fi
 
 if bashio::config.true 'enable_nfs'; then
     bashio::log.info "Запуск NFS (Ganesha)..."
+    rm -f /run/dbus/pid /var/run/ganesha.pid
+    dbus-daemon --system --fork 2>/dev/null || true
     service rpcbind start || /sbin/rpcbind -w
     /usr/bin/ganesha.nfsd -f /etc/ganesha/ganesha.conf -L /var/log/ganesha/ganesha.log
 else
