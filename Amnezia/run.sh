@@ -46,53 +46,57 @@ WG_SUBNET_V6="${WG_V6_PREFIX}::/64"
 WG_SERVER_V6="${WG_V6_PREFIX}::1/64"
 
 # Правила IPv4
-iptables -C FORWARD -i wg0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -i wg0 -j ACCEPT
-iptables -C FORWARD -o wg0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -o wg0 -j ACCEPT
+iptables -C FORWARD -i wg0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -i wg0 -j ACCEPT || true
+iptables -C FORWARD -o wg0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -o wg0 -j ACCEPT || true
 iptables -t nat -C POSTROUTING -s "$WG_SUBNET" -o eth0 -j MASQUERADE 2>/dev/null || \
-iptables -t nat -A POSTROUTING -s "$WG_SUBNET" -o eth0 -j MASQUERADE
+iptables -t nat -A POSTROUTING -s "$WG_SUBNET" -o eth0 -j MASQUERADE || true
 
 # Правила IPv6 (NAT66 + FORWARD)
-ip6tables -C FORWARD -i wg0 -j ACCEPT 2>/dev/null || ip6tables -I FORWARD 1 -i wg0 -j ACCEPT
-ip6tables -C FORWARD -o wg0 -j ACCEPT 2>/dev/null || ip6tables -I FORWARD 1 -o wg0 -j ACCEPT
+ip6tables -C FORWARD -i wg0 -j ACCEPT 2>/dev/null || ip6tables -I FORWARD 1 -i wg0 -j ACCEPT || true
+ip6tables -C FORWARD -o wg0 -j ACCEPT 2>/dev/null || ip6tables -I FORWARD 1 -o wg0 -j ACCEPT || true
 ip6tables -t nat -C POSTROUTING -s "$WG_SUBNET_V6" -o eth0 -j MASQUERADE 2>/dev/null || \
-ip6tables -t nat -A POSTROUTING -s "$WG_SUBNET_V6" -o eth0 -j MASQUERADE
+ip6tables -t nat -A POSTROUTING -s "$WG_SUBNET_V6" -o eth0 -j MASQUERADE || true
 
-# Фоновый синхронизатор IPv6 для интерфейса wg0 и всех пиров
+# Фоновый синхронизатор IPv6 (совместимый с BusyBox/Alpine)
 sync_ipv6() {
+    set +e
     WG_TOOL=$(command -v awg || command -v wg || echo "wg")
     while true; do
         if ip link show wg0 >/dev/null 2>&1; then
-            # Назначаем IPv6 адрес на серверный интерфейс wg0, если его еще нет
+            # Назначаем IPv6 адрес на серверный интерфейс wg0
             if ! ip -6 addr show dev wg0 | grep -q "${WG_V6_PREFIX}::1"; then
-                ip -6 addr add "$WG_SERVER_V6" dev wg0 2>/dev/null || true
+                ip -6 addr add "$WG_SERVER_V6" dev wg0 2>/dev/null
             fi
 
-            # Повторно проверяем правила ip6tables после инициализации wg0
-            ip6tables -C FORWARD -i wg0 -j ACCEPT 2>/dev/null || ip6tables -I FORWARD 1 -i wg0 -j ACCEPT
-            ip6tables -C FORWARD -o wg0 -j ACCEPT 2>/dev/null || ip6tables -I FORWARD 1 -o wg0 -j ACCEPT
+            # Проверяем правила ip6tables
+            ip6tables -C FORWARD -i wg0 -j ACCEPT 2>/dev/null || ip6tables -I FORWARD 1 -i wg0 -j ACCEPT 2>/dev/null
+            ip6tables -C FORWARD -o wg0 -j ACCEPT 2>/dev/null || ip6tables -I FORWARD 1 -o wg0 -j ACCEPT 2>/dev/null
             ip6tables -t nat -C POSTROUTING -s "$WG_SUBNET_V6" -o eth0 -j MASQUERADE 2>/dev/null || \
-            ip6tables -t nat -A POSTROUTING -s "$WG_SUBNET_V6" -o eth0 -j MASQUERADE
+            ip6tables -t nat -A POSTROUTING -s "$WG_SUBNET_V6" -o eth0 -j MASQUERADE 2>/dev/null
 
-            # Синхронизируем AllowedIPs для каждого пира в wg0.conf и в ядре
             if [ -f /etc/wireguard/wg0.conf ]; then
-                # Добавляем IPv6 в секцию [Interface] конфига, если отсутствует
+                # Добавляем IPv6 в секцию [Interface] конфига
                 if grep -q "^Address = 10\." /etc/wireguard/wg0.conf && ! grep -q "${WG_V6_PREFIX}::1" /etc/wireguard/wg0.conf; then
                     sed -i "s|^Address = \(.*\)|Address = \1, ${WG_SERVER_V6}|" /etc/wireguard/wg0.conf
                 fi
 
-                # Проходим по всем пирам в wg0.conf и добавляем им парный IPv6 (10.8.0.X -> fd58:baa6:dead::X/128)
+                # POSIX-совместимый awk для добавления IPv6 каждому пиру
                 awk -v prefix="$WG_V6_PREFIX" '
                     /^\[Peer\]/ { in_peer=1 }
-                    in_peer && /^AllowedIPs = / && $0 !~ prefix {
-                        if (match($0, /[0-9]+\.[0-9]+\.[0-9]+\.([0-9]+)\/32/, m)) {
-                            $0 = $0 ", " prefix "::" m[1] "/128"
+                    in_peer && /^AllowedIPs = / && index($0, prefix) == 0 {
+                        ip_part = $0
+                        sub(/^AllowedIPs = /, "", ip_part)
+                        sub(/\/32.*/, "", ip_part)
+                        n = split(ip_part, octets, ".")
+                        if (n == 4 && octets[4] ~ /^[0-9]+$/) {
+                            $0 = $0 ", " prefix "::" octets[4] "/128"
                         }
                     }
                     { print }
                 ' /etc/wireguard/wg0.conf > /etc/wireguard/wg0.conf.tmp && \
                 mv /etc/wireguard/wg0.conf.tmp /etc/wireguard/wg0.conf
 
-                # Применяем обновленные AllowedIPs к живому интерфейсу wg0 без перезапуска туннеля
+                # Применяем AllowedIPs к живому интерфейсу wg0
                 CURRENT_PUB=""
                 while IFS= read -r line; do
                     case "$line" in
@@ -103,7 +107,7 @@ sync_ipv6() {
                             ALLOWED="${line#AllowedIPs = }"
                             ALLOWED_CLEAN=$(echo "$ALLOWED" | tr -d ' ')
                             if [ -n "$CURRENT_PUB" ] && [ -n "$ALLOWED_CLEAN" ]; then
-                                "$WG_TOOL" set wg0 peer "$CURRENT_PUB" allowed-ips "$ALLOWED_CLEAN" 2>/dev/null || true
+                                "$WG_TOOL" set wg0 peer "$CURRENT_PUB" allowed-ips "$ALLOWED_CLEAN" 2>/dev/null
                             fi
                             ;;
                     esac
@@ -121,7 +125,7 @@ if [ -n "${SUPERVISOR_TOKEN}" ]; then
     INGRESS_ENTRY=$(wget -qO- \
         --header="Authorization: Bearer ${SUPERVISOR_TOKEN}" \
         http://supervisor/addons/self/info 2>/dev/null | \
-        jq --raw-output '.data.ingress_entry // empty')
+        jq --raw-output '.data.ingress_entry // empty' || true)
 fi
 
 if [ -n "${INGRESS_ENTRY}" ]; then
@@ -241,7 +245,3 @@ http {
             proxy_set_header   X-Forwarded-Proto $scheme;
         }
     }
-}
-EOF
-fi
-
