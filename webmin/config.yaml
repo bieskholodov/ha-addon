@@ -54,12 +54,12 @@ schema:
   enable_ftp: bool
   enable_nfs: bool
   enable_cron: bool
-  nfs_exports:
-    - path: str
-      pseudo: str
-      access_type: list(RW|RO)
-      clients: str?
-    - path: /media/HA-Backups
-      pseudo: /HA-Backups
-      access_type: RW
-      clients: "*"
+nfs_exports:
+- path: str
+  pseudo: str
+  access_type: list(RW|RO)
+  clients: str?
+- path: /media/HA-Backups
+  pseudo: /HA-Backups
+  access_type: RW
+  clients: "*"
