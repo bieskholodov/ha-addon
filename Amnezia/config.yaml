@@ -1,7 +1,8 @@
 name: "AmneziaWG Easy"
-version: "1.1.9"
+version: "2.2.3"
 slug: "amnezia_wg_easy"
 description: "AmneziaWG + UI in one: VPN server with DPI traffic obfuscation, QR codes, and web management"
+url: "https://github.com/bieskholodov/ha-addon"
 init: false
 arch:
   - amd64
@@ -18,7 +19,6 @@ webui: "http://[HOST]:51821"
 map:
   - type: addon_config
     read_only: false
-    path: /etc/wireguard
 options:
   wg_host: ""
   password: ""
@@ -29,8 +29,8 @@ options:
   wg_allowed_ips: "0.0.0.0/0"
   reset_data: false
 schema:
-  wg_host: str
-  password: password
+  wg_host: str?
+  password: password?
   wg_port: port
   lang: list(ru|en|ro|uk|be|de|fr|es|it|pt|pl|tr|zh)
   wg_default_dns: str
