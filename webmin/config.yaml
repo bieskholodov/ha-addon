@@ -1,8 +1,8 @@
 name: "Webmin"
 description: "Web interface for managing Samba, SSH, FTP, NFS, and Cron"
-version: "2.7128"
+version: "2.7129"
 slug: "webmin"
-url: "https://github.com"
+url: "https://github.com/bieskholodov/ha-addon/"
 init: false
 host_network: true
 udev: true
@@ -47,8 +47,6 @@ options:
   nfs_exports:
     - path: /media/HA-Backups
       pseudo: /HA-Backups
-      access_type: RW
-      clients: "*"
 schema:
   password: password
   ssl: bool
@@ -62,5 +60,3 @@ schema:
   nfs_exports:
     - path: str
       pseudo: str
-      access_type: list(RW|RO)
-      clients: str?
