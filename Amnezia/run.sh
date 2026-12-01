@@ -6,7 +6,6 @@ for cmd in iptables iptables-save iptables-restore ip6tables ip6tables-save ip6t
     ln -sf "$NFT_BIN" "/sbin/${cmd}"
     ln -sf "$NFT_BIN" "/usr/sbin/${cmd}"
 done
-echo "[INFO] Switched iptables to iptables-nft"
 
 CONFIG_PATH=/data/options.json
 
@@ -20,12 +19,11 @@ WG_ALLOWED_IPS=$(jq -r '.wg_allowed_ips // "0.0.0.0/0"' "$CONFIG_PATH")
 RESET_DATA=$(jq -r '.reset_data // false' "$CONFIG_PATH")
 
 if [ -z "$WG_HOST" ]; then
-    echo "[ERROR] Параметр wg_host не задан в настройках аддона!"
+    echo "[ERROR] Параметр wg_host не задан!"
     exit 1
 fi
 
 if [ "$RESET_DATA" = "true" ]; then
-    echo "[WARN] Сброс конфигурации WireGuard..."
     rm -rf /etc/wireguard/wg0.conf /etc/wireguard/wg0.json
 fi
 
@@ -33,20 +31,7 @@ if [ -f /etc/wireguard/wg0.conf ]; then
     sed -i 's/-o enp2s0/-o eth0/g' /etc/wireguard/wg0.conf
 fi
 
-# Принудительно запускаем userspace amneziawg-go вместо стандартного модуля ядра wireguard
-export WG_I_PREFER_BUGGY_USERSPACE_TO_POLISHED_KMOD=1
-
-# Отключаем TX checksum offloading на eth0 и в фоне на wg0 после его создания
 ethtool -K eth0 tx off rx off >/dev/null 2>&1 || true
-(
-    for i in $(seq 1 30); do
-        if ip link show wg0 >/dev/null 2>&1; then
-            ethtool -K wg0 tx off rx off >/dev/null 2>&1 || true
-            break
-        fi
-        sleep 1
-    done
-) &
 
 iptables -C FORWARD -i wg0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -i wg0 -j ACCEPT
 iptables -C FORWARD -o wg0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -o wg0 -j ACCEPT
@@ -64,7 +49,6 @@ if [ -n "${SUPERVISOR_TOKEN}" ]; then
 fi
 
 if [ -n "${INGRESS_ENTRY}" ]; then
-    echo "[INFO] Configuring Nginx with Ingress entry: ${INGRESS_ENTRY}"
     cat > /etc/nginx/nginx.conf << EOF
 user nginx;
 worker_processes auto;
@@ -124,7 +108,6 @@ http {
 }
 EOF
 else
-    echo "[INFO] No ingress entry found, running Nginx in direct mode"
     cat > /etc/nginx/nginx.conf << 'EOF'
 user nginx;
 worker_processes auto;
@@ -171,8 +154,6 @@ export WG_DEVICE="eth0"
 if [ -n "$PASSWORD" ]; then
     export PASSWORD="$PASSWORD"
 fi
-
-echo "[INFO] Starting AmneziaWG Easy (Host: ${WG_HOST}, Port: ${WG_PORT}, AllowedIPs: ${WG_ALLOWED_IPS})..."
 
 nginx
 cd /app
