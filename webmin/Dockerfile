@@ -9,6 +9,7 @@ RUN rm -f /etc/dpkg/dpkg.cfg.d/* \
     && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends \
     vsftpd \
+    dbus \
     nfs-ganesha \
     nfs-ganesha-vfs \
     rpcbind \
