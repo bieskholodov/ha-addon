@@ -18,8 +18,9 @@ webui: "http://[HOST]:51821"
 map:
   - addon_config:rw
 options:
-  wg_host: "your-domain-or-ip.com"
+  wg_host: ""
   password: ""
+  wg_port: 51820
   lang: "ru"
   wg_default_dns: "1.1.1.1"
   wg_default_address: "10.8.0.x"
@@ -27,7 +28,8 @@ options:
   reset_data: false
 schema:
   wg_host: str
-  password: password?
+  password: password
+  wg_port: port
   lang: list(ru|en|ro|uk|be|de|fr|es|it|pt|pl|tr|zh)
   wg_default_dns: str
   wg_default_address: str
