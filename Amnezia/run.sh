@@ -34,8 +34,34 @@ if [ -f /etc/wireguard/wg0.conf ]; then
     sed -i 's/-o enp2s0/-o eth0/g' /etc/wireguard/wg0.conf
 fi
 
-sysctl -w net.ipv4.ip_forward=1 || true
-sysctl -w net.ipv4.conf.all.src_valid_mark=1 || true
+# Применяем сетевые параметры ядра (с защитой от Read-Only /proc/sys)
+sysctl -w net.ipv4.ip_forward=1 2>/dev/null || echo 1 > /proc/sys/net/ipv4/ip_forward 2>/dev/null || true
+sysctl -w net.ipv4.conf.all.src_valid_mark=1 2>/dev/null || echo 1 > /proc/sys/net/ipv4/conf/all/src_valid_mark 2>/dev/null || true
+sysctl -w net.ipv4.conf.all.rp_filter=0 2>/dev/null || echo 0 > /proc/sys/net/ipv4/conf/all/rp_filter 2>/dev/null || true
+sysctl -w net.ipv4.conf.default.rp_filter=0 2>/dev/null || echo 0 > /proc/sys/net/ipv4/conf/default/rp_filter 2>/dev/null || true
+sysctl -w net.ipv4.conf.eth0.rp_filter=0 2>/dev/null || echo 0 > /proc/sys/net/ipv4/conf/eth0/rp_filter 2>/dev/null || true
+
+# Гарантируем наличие правил FORWARD и NAT (MASQUERADE) на eth0
+iptables -C FORWARD -i wg0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -i wg0 -j ACCEPT
+iptables -C FORWARD -o wg0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -o wg0 -j ACCEPT
+iptables -t nat -C POSTROUTING -s 10.8.0.0/24 -o eth0 -j MASQUERADE 2>/dev/null || \
+iptables -t nat -A POSTROUTING -s 10.8.0.0/24 -o eth0 -j MASQUERADE
+
+# Фоновый процесс: как только появится интерфейс wg0, снимаем с него rp_filter и проверяем маршруты
+(
+    for i in $(seq 1 30); do
+        if ip link show wg0 >/dev/null 2>&1; then
+            sysctl -w net.ipv4.conf.wg0.rp_filter=0 2>/dev/null || echo 0 > /proc/sys/net/ipv4/conf/wg0/rp_filter 2>/dev/null || true
+            # Если src_valid_mark не удалось включить из-за Read-Only /proc/sys, убираем fwmark из правил ip rule
+            if [ "$(cat /proc/sys/net/ipv4/conf/all/src_valid_mark 2>/dev/null)" != "1" ]; then
+                echo "[WARN] src_valid_mark is 0 (Read-Only /proc/sys). Adjusting routing rules for wg0..."
+                ip route add 10.8.0.0/24 dev wg0 2>/dev/null || true
+            fi
+            break
+        fi
+        sleep 1
+    done
+) &
 
 # Настройка Nginx для Ingress (порт 8099) и прямого доступа (порт 51821)
 mkdir -p /run/nginx /etc/nginx/http.d
