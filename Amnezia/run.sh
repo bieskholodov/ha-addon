@@ -19,12 +19,12 @@ WG_ALLOWED_IPS=$(jq -r '.wg_allowed_ips // "0.0.0.0/0"' "$CONFIG_PATH")
 RESET_DATA=$(jq -r '.reset_data // false' "$CONFIG_PATH")
 
 if [ -z "$WG_HOST" ]; then
-    echo "[ERROR] Параметр wg_host не задан!"
+    echo "[ERROR] Параметр wg_host не задан в настройках аддона!"
     exit 1
 fi
 
 if [ "$RESET_DATA" = "true" ]; then
-    rm -rf /etc/wireguard/wg0.conf /etc/wireguard/wg0.json
+    rm -rf /etc/wireguard/wg0.conf /etc/wireguard/wg0.json /etc/wireguard/wg-easy.db
 fi
 
 if [ -f /etc/wireguard/wg0.conf ]; then
@@ -49,6 +49,7 @@ if [ -n "${SUPERVISOR_TOKEN}" ]; then
 fi
 
 if [ -n "${INGRESS_ENTRY}" ]; then
+    export NUXT_APP_BASE_URL="${INGRESS_ENTRY}/"
     cat > /etc/nginx/nginx.conf << EOF
 user nginx;
 worker_processes auto;
@@ -153,8 +154,17 @@ export WG_DEVICE="eth0"
 
 if [ -n "$PASSWORD" ]; then
     export PASSWORD="$PASSWORD"
+    export INIT_ENABLED="true"
+    export INIT_USERNAME="admin"
+    export INIT_PASSWORD="$PASSWORD"
+    export INIT_HOST="$WG_HOST"
+    export INSECURE="true"
 fi
 
 nginx
 cd /app
-exec node server.js
+if [ -f /app/server/index.mjs ]; then
+    exec node /app/server/index.mjs
+else
+    exec node server.js
+fi
