@@ -42,8 +42,13 @@ options:
   enable_ssh: true
   enable_samba: true
   enable_ftp: true
-  enable_nfs: true
   enable_cron: true
+  enable_nfs: true
+nfs_exports:
+- path: /media/HA-Backups
+  pseudo: /HA-Backups
+  access_type: RW
+  clients: "*"
 schema:
   password: password
   ssl: bool
