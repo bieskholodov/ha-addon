@@ -1,3 +1,0 @@
-build_from:
-  amd64: ghcr.io/w0rng/amnezia-wg-easy:latest
-  aarch64: ghcr.io/w0rng/amnezia-wg-easy:latest
