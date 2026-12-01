@@ -1,6 +1,6 @@
 name: "Webmin"
 description: "Web interface for managing Samba, SSH, FTP, NFS, and Cron"
-version: "2.7127"
+version: "2.7128"
 slug: "webmin"
 url: "https://github.com"
 init: false
@@ -44,6 +44,11 @@ options:
   enable_ftp: true
   enable_cron: true
   enable_nfs: true
+  nfs_exports:
+    - path: /media/HA-Backups
+      pseudo: /HA-Backups
+      access_type: RW
+      clients: "*"
 schema:
   password: password
   ssl: bool
@@ -54,12 +59,8 @@ schema:
   enable_ftp: bool
   enable_nfs: bool
   enable_cron: bool
-nfs_exports:
-- path: str
-  pseudo: str
-  access_type: list(RW|RO)
-  clients: str?
-- path: /media/HA-Backups
-  pseudo: /HA-Backups
-  access_type: RW
-  clients: "*"
+  nfs_exports:
+    - path: str
+      pseudo: str
+      access_type: list(RW|RO)
+      clients: str?
