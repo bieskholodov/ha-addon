@@ -18,7 +18,7 @@ All-in-one WireGuard VPN server with a modern web-based admin UI and Home Assist
 * **Features:** One-click client management, instant QR codes in the browser, real-time traffic statistics, IPv6 support, and `nftables` compatibility for modern Home Assistant OS kernels (6.18+).
 * **Easy Initial Setup:** Configure admin credentials, external host, and UDP port directly from the add-on configuration tab (with English and Russian localization).
 
-### 4. [AmneziaWG Easy](./amnezia_wg_easy)
+### 4. [AmneziaWG Easy](./Amnezia)
 All-in-one AmneziaWG VPN server with advanced traffic obfuscation (DPI bypass) and a built-in management Web UI.
 * **Features:** Traffic obfuscation (`Jc`, `Jmin`, `Jmax`, `S1`, `S2`, `H1–H4`) to bypass Deep Packet Inspection, instant QR codes, `.conf` file downloads, real-time traffic statistics, and `nftables` compatibility for Home Assistant OS.
 * **Easy Initial Setup:** Configure your external host/DDNS, masked Web UI password, default DNS, and VPN subnet directly from the add-on configuration tab (with English and Russian localization).
