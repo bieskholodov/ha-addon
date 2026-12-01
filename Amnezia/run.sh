@@ -34,53 +34,44 @@ fi
 
 ethtool -K eth0 tx off rx off >/dev/null 2>&1 || true
 
-# Включаем пересылку пакетов IPv4 и IPv6 в ядре
 sysctl -w net.ipv4.ip_forward=1 >/dev/null 2>&1 || true
 sysctl -w net.ipv6.conf.all.forwarding=1 >/dev/null 2>&1 || true
 sysctl -w net.ipv6.conf.default.forwarding=1 >/dev/null 2>&1 || true
 
-# Вычисляем подсети и префиксы IPv4 / IPv6
 WG_SUBNET=$(echo "$WG_DEFAULT_ADDRESS" | sed 's/\.x$/\.0\/24/')
 WG_V6_PREFIX=$(echo "$WG_DEFAULT_ADDRESS_V6" | sed 's/::x$//')
 WG_SUBNET_V6="${WG_V6_PREFIX}::/64"
 WG_SERVER_V6="${WG_V6_PREFIX}::1/64"
 
-# Правила IPv4
 iptables -C FORWARD -i wg0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -i wg0 -j ACCEPT || true
 iptables -C FORWARD -o wg0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -o wg0 -j ACCEPT || true
 iptables -t nat -C POSTROUTING -s "$WG_SUBNET" -o eth0 -j MASQUERADE 2>/dev/null || \
 iptables -t nat -A POSTROUTING -s "$WG_SUBNET" -o eth0 -j MASQUERADE || true
 
-# Правила IPv6 (NAT66 + FORWARD)
 ip6tables -C FORWARD -i wg0 -j ACCEPT 2>/dev/null || ip6tables -I FORWARD 1 -i wg0 -j ACCEPT || true
 ip6tables -C FORWARD -o wg0 -j ACCEPT 2>/dev/null || ip6tables -I FORWARD 1 -o wg0 -j ACCEPT || true
 ip6tables -t nat -C POSTROUTING -s "$WG_SUBNET_V6" -o eth0 -j MASQUERADE 2>/dev/null || \
 ip6tables -t nat -A POSTROUTING -s "$WG_SUBNET_V6" -o eth0 -j MASQUERADE || true
 
-# Фоновый синхронизатор IPv6 (совместимый с BusyBox/Alpine)
 sync_ipv6() {
     set +e
     WG_TOOL=$(command -v awg || command -v wg || echo "wg")
     while true; do
         if ip link show wg0 >/dev/null 2>&1; then
-            # Назначаем IPv6 адрес на серверный интерфейс wg0
             if ! ip -6 addr show dev wg0 | grep -q "${WG_V6_PREFIX}::1"; then
                 ip -6 addr add "$WG_SERVER_V6" dev wg0 2>/dev/null
             fi
 
-            # Проверяем правила ip6tables
             ip6tables -C FORWARD -i wg0 -j ACCEPT 2>/dev/null || ip6tables -I FORWARD 1 -i wg0 -j ACCEPT 2>/dev/null
             ip6tables -C FORWARD -o wg0 -j ACCEPT 2>/dev/null || ip6tables -I FORWARD 1 -o wg0 -j ACCEPT 2>/dev/null
             ip6tables -t nat -C POSTROUTING -s "$WG_SUBNET_V6" -o eth0 -j MASQUERADE 2>/dev/null || \
             ip6tables -t nat -A POSTROUTING -s "$WG_SUBNET_V6" -o eth0 -j MASQUERADE 2>/dev/null
 
             if [ -f /etc/wireguard/wg0.conf ]; then
-                # Добавляем IPv6 в секцию [Interface] конфига
                 if grep -q "^Address = 10\." /etc/wireguard/wg0.conf && ! grep -q "${WG_V6_PREFIX}::1" /etc/wireguard/wg0.conf; then
                     sed -i "s|^Address = \(.*\)|Address = \1, ${WG_SERVER_V6}|" /etc/wireguard/wg0.conf
                 fi
 
-                # POSIX-совместимый awk для добавления IPv6 каждому пиру
                 awk -v prefix="$WG_V6_PREFIX" '
                     /^\[Peer\]/ { in_peer=1 }
                     in_peer && /^AllowedIPs = / && index($0, prefix) == 0 {
@@ -88,15 +79,14 @@ sync_ipv6() {
                         sub(/^AllowedIPs = /, "", ip_part)
                         sub(/\/32.*/, "", ip_part)
                         n = split(ip_part, octets, ".")
-                        if (n == 4 && octets[4] ~ /^[0-9]+$/) {
-                            $0 = $0 ", " prefix "::" octets[4] "/128"
+                        if (n == 4 && octets ~ /^[0-9]+$/) {
+                            $0 = $0 ", " prefix "::" octets "/128"
                         }
                     }
                     { print }
                 ' /etc/wireguard/wg0.conf > /etc/wireguard/wg0.conf.tmp && \
                 mv /etc/wireguard/wg0.conf.tmp /etc/wireguard/wg0.conf
 
-                # Применяем AllowedIPs к живому интерфейсу wg0
                 CURRENT_PUB=""
                 while IFS= read -r line; do
                     case "$line" in
@@ -245,3 +235,22 @@ http {
             proxy_set_header   X-Forwarded-Proto $scheme;
         }
     }
+}
+EOF
+fi
+
+export WG_HOST="$WG_HOST"
+export WG_PORT="$WG_PORT"
+export PORT="51822"
+export LANG="$LANG_UI"
+export LANGUAGE="$LANG_UI"
+export WG_DEFAULT_DNS="$WG_DEFAULT_DNS"
+export WG_DEFAULT_ADDRESS="$WG_DEFAULT_ADDRESS"
+export WG_ALLOWED_IPS="$WG_ALLOWED_IPS"
+export WG_DEFAULT_DEVICE="eth0"
+export WG_DEVICE="eth0"
+export UI_SHOW_UPDATE="false"
+
+if [ -n "$PASSWORD" ]; then
+    export PASSWORD="$PASSWORD"
+    export INIT_ENABLED="true"
