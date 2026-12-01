@@ -6,7 +6,10 @@ RUN HOST="git""hub.com" && \
 FROM ghcr.io/w0rng/amnezia-wg-easy:latest
 
 COPY --from=builder /amneziawg-go /usr/bin/amneziawg-go
-RUN chmod +x /usr/bin/amneziawg-go
+RUN chmod +x /usr/bin/amneziawg-go && \
+    ln -sf /usr/bin/amneziawg-go /usr/bin/wireguard-go && \
+    ln -sf /usr/bin/amneziawg-go /usr/local/bin/amneziawg-go && \
+    ln -sf /usr/bin/amneziawg-go /usr/local/bin/wireguard-go
 
 RUN apk add --no-cache jq iptables ip6tables bash curl iproute2 nginx && \
     NFT_BIN=$(command -v xtables-nft-multi || echo "/sbin/xtables-nft-multi") && \
