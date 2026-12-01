@@ -72,7 +72,7 @@ http {
     server {
         listen 8099 default_server;
         location / {
-            proxy_pass         http://127.0.0;
+            proxy_pass         http://127.0.0.1:51822;
             proxy_http_version 1.1;
             proxy_buffering    off;
             proxy_set_header   Upgrade           \$http_upgrade;
