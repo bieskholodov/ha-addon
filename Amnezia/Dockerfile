@@ -1,7 +1,10 @@
 FROM golang:1.25-alpine AS builder
-RUN HOST="git""hub.com" && \
-    PKG="amnezia-vpn/amneziawg-go@latest" && \
-    CGO_ENABLED=0 GOBIN=/ go install -ldflags="-s -w" "${HOST}/${PKG}"
+RUN apk add --no-cache git && \
+    HOST="git""hub.com" && \
+    git clone --depth 1 "https://${HOST}/amnezia-vpn/amneziawg-go.git" /src && \
+    cd /src && \
+    sed -i 's/os.Getenv(ENV_WG_I_PREFER_BUGGY_USERSPACE_TO_POLISHED_KMOD) == "1"/true/g' main.go && \
+    CGO_ENABLED=0 go build -ldflags="-s -w" -o /amneziawg-go .
 
 FROM ghcr.io/w0rng/amnezia-wg-easy:latest
 
