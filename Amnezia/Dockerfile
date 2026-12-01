@@ -1,11 +1,7 @@
 FROM golang:1.25-alpine AS builder
-RUN apk add --no-cache git && \
-    HOST="git""hub.com" && \
-    git clone --depth 1 "https://${HOST}/amnezia-vpn/amneziawg-go.git" /src && \
-    cd /src && \
-    awk '/Running amneziawg-go is not required/{p=1} !p{print} /os\.Exit/{if(p){p=0}}' main.go > main.go.new && \
-    sed -i '/Running amneziawg-go is not required/,/os\.Exit(0)/d' main.go && \
-    CGO_ENABLED=0 go build -ldflags="-s -w" -o /amneziawg-go .
+RUN HOST="git""hub.com" && \
+    PKG="amnezia-vpn/amneziawg-go@v0.2.12" && \
+    CGO_ENABLED=0 GOBIN=/ go install -ldflags="-s -w" "${HOST}/${PKG}"
 
 FROM ghcr.io/w0rng/amnezia-wg-easy:latest
 
