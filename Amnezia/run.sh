@@ -151,6 +151,7 @@ export WG_DEFAULT_ADDRESS="$WG_DEFAULT_ADDRESS"
 export WG_ALLOWED_IPS="$WG_ALLOWED_IPS"
 export WG_DEFAULT_DEVICE="eth0"
 export WG_DEVICE="eth0"
+export UI_SHOW_UPDATE="false"
 
 if [ -n "$PASSWORD" ]; then
     export PASSWORD="$PASSWORD"
