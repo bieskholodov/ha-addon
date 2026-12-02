@@ -23,12 +23,20 @@ if [ -z "$WG_HOST" ]; then
     exit 1
 fi
 
+# Определяем рабочую директорию конфигураций (зависит от форка)
+WG_DIR="/etc/wireguard"
+if [ -d "/etc/amnezia/amneziawg" ]; then
+    WG_DIR="/etc/amnezia/amneziawg"
+fi
+mkdir -p "$WG_DIR"
+
 if [ "$RESET_DATA" = "true" ]; then
     rm -rf /etc/wireguard/wg0.conf /etc/wireguard/wg0.json /etc/wireguard/wg-easy.db
+    rm -rf /etc/amnezia/amneziawg/wg0.conf /etc/amnezia/amneziawg/wg0.json /etc/amnezia/amneziawg/wg-easy.db
 fi
 
-if [ -f /etc/wireguard/wg0.conf ]; then
-    sed -i 's/-o enp2s0/-o eth0/g' /etc/wireguard/wg0.conf
+if [ -f "$WG_DIR/wg0.conf" ]; then
+    sed -i 's/-o enp2s0/-o eth0/g' "$WG_DIR/wg0.conf"
 fi
 
 ethtool -K eth0 tx off rx off >/dev/null 2>&1 || true
@@ -41,6 +49,8 @@ iptables -C FORWARD -o wg0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -o wg0
 iptables -t nat -C POSTROUTING -s "$WG_SUBNET" -o eth0 -j MASQUERADE 2>/dev/null || \
 iptables -t nat -A POSTROUTING -s "$WG_SUBNET" -o eth0 -j MASQUERADE
 
+# Настройка Nginx только для Home Assistant Ingress (порт 8099).
+# Прямой порт 51821 будет обслуживать сам Node.js напрямую, чтобы не ломать QR-коды и веб-интерфейс.
 mkdir -p /run/nginx /etc/nginx/http.d
 
 INGRESS_ENTRY=""
@@ -75,7 +85,7 @@ http {
     server {
         listen 8099 default_server;
         location / {
-            proxy_pass         http://127.0.0.1:51822;
+            proxy_pass         http://127.0.0.1:51821;
             proxy_http_version 1.1;
             proxy_buffering    off;
             proxy_set_header   Upgrade           \$http_upgrade;
@@ -100,21 +110,6 @@ http {
             sub_filter_types   *;
             sub_filter_once    off;
             proxy_redirect     / ${INGRESS_ENTRY}/;
-        }
-    }
-
-    server {
-        listen 51821 default_server;
-        location / {
-            proxy_pass         http://127.0.0.1:51822;
-            proxy_http_version 1.1;
-            proxy_buffering    off;
-            proxy_set_header   Upgrade           \$http_upgrade;
-            proxy_set_header   Connection        \$connection_upgrade;
-            proxy_set_header   Host              \$host;
-            proxy_set_header   X-Real-IP         \$remote_addr;
-            proxy_set_header   X-Forwarded-For   \$proxy_add_x_forwarded_for;
-            proxy_set_header   X-Forwarded-Proto \$scheme;
         }
     }
 }
@@ -142,22 +137,7 @@ http {
     server {
         listen 8099 default_server;
         location / {
-            proxy_pass         http://127.0.0.1:51822;
-            proxy_http_version 1.1;
-            proxy_buffering    off;
-            proxy_set_header   Upgrade           $http_upgrade;
-            proxy_set_header   Connection        $connection_upgrade;
-            proxy_set_header   Host              $host;
-            proxy_set_header   X-Real-IP         $remote_addr;
-            proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
-            proxy_set_header   X-Forwarded-Proto $scheme;
-        }
-    }
-
-    server {
-        listen 51821 default_server;
-        location / {
-            proxy_pass         http://127.0.0.1:51822;
+            proxy_pass         http://127.0.0.1:51821;
             proxy_http_version 1.1;
             proxy_buffering    off;
             proxy_set_header   Upgrade           $http_upgrade;
@@ -172,9 +152,10 @@ http {
 EOF
 fi
 
+export WG_PATH="$WG_DIR"
 export WG_HOST="$WG_HOST"
 export WG_PORT="$WG_PORT"
-export PORT="51822"
+export PORT="51821"
 export LANG="$LANG_UI"
 export LANGUAGE="$LANG_UI"
 export WG_DEFAULT_DNS="$WG_DEFAULT_DNS"
@@ -195,8 +176,13 @@ export H2="234567890"
 export H3="345678901"
 export H4="456789012"
 
+# Если wg0.json уже создан ранее без параметров обфускации — внедряем их принудительно
+if [ -f "$WG_DIR/wg0.json" ] && ! grep -q '"jc"' "$WG_DIR/wg0.json"; then
+    jq '.server += {"jc": 4, "jmin": 40, "jmax": 70, "s1": 42, "s2": 115, "h1": 123456789, "h2": 234567890, "h3": 345678901, "h4": 456789012}' \
+        "$WG_DIR/wg0.json" > "$WG_DIR/wg0.json.tmp" && mv "$WG_DIR/wg0.json.tmp" "$WG_DIR/wg0.json"
+fi
+
 if [ -n "$PASSWORD" ]; then
-    # Если пароль уже в формате bcrypt ($2a$, $2b$, $2y$), используем как есть, иначе хешируем через node
     case "$PASSWORD" in
         \$2[aby]\$*)
             export PASSWORD_HASH="$PASSWORD"
@@ -206,16 +192,12 @@ if [ -n "$PASSWORD" ]; then
             ;;
     esac
     unset PASSWORD
-
-    export INIT_ENABLED="true"
-    export INIT_USERNAME="admin"
-    export INIT_PASSWORD="$PASSWORD"
-    export INIT_HOST="$WG_HOST"
     export INSECURE="true"
 fi
 
+# Запускаем Nginx с проверкой (если в образе нет пользователя nginx, не падаем)
+nginx -t >/dev/null 2>&1 && nginx || echo "[WARN] Nginx не запущен, используем прямой порт 51821"
 
-nginx
 cd /app
 if [ -f /app/server/index.mjs ]; then
     exec node /app/server/index.mjs
