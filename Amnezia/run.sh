@@ -184,6 +184,17 @@ export WG_DEFAULT_DEVICE="eth0"
 export WG_DEVICE="eth0"
 export UI_SHOW_UPDATE="false"
 
+# Параметры обфускации AmneziaWG
+export JC="4"
+export JMIN="40"
+export JMAX="70"
+export S1="42"
+export S2="115"
+export H1="123456789"
+export H2="234567890"
+export H3="345678901"
+export H4="456789012"
+
 if [ -n "$PASSWORD" ]; then
     # Если пароль уже в формате bcrypt ($2a$, $2b$, $2y$), используем как есть, иначе хешируем через node
     case "$PASSWORD" in
