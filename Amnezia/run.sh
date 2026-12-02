@@ -199,4 +199,4 @@ if [ -f /app/server/index.mjs ]; then
     exec node /app/server/index.mjs
 else
     exec node server.js
-fi добавь QR код
+fi
