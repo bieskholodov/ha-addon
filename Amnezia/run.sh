@@ -160,6 +160,7 @@ export WG_ALLOWED_IPS="$WG_ALLOWED_IPS"
 export WG_DEFAULT_DEVICE="eth0"
 export WG_DEVICE="eth0"
 export UI_SHOW_UPDATE="false"
+export WG_PERSISTENT_KEEPALIVE="25"  
 
 # Параметры обфускации AmneziaWG
 export JC="4"
