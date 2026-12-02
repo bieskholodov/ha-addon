@@ -33,7 +33,6 @@ fi
 
 ethtool -K eth0 tx off rx off >/dev/null 2>&1 || true
 
-# Вычисляем подсеть из wg_default_address (например, 10.8.0.x -> 10.8.0.0/24)
 WG_SUBNET=$(echo "$WG_DEFAULT_ADDRESS" | sed 's/\.x$/\.0\/24/')
 
 iptables -C FORWARD -i wg0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -i wg0 -j ACCEPT
@@ -51,23 +50,7 @@ if [ -n "${SUPERVISOR_TOKEN}" ]; then
         jq --raw-output '.data.ingress_entry // empty')
 fi
 
-if [ -n "${INGRESS_ENTRY}" ]; then
-    if [ -f /app/server/index.mjs ]; then
-        export NUXT_APP_BASE_URL="${INGRESS_ENTRY}/"
-        SUB_FILTER_RULES=""
-    else
-        SUB_FILTER_RULES="
-            sub_filter         'href=\"/' 'href=\"${INGRESS_ENTRY}/';
-            sub_filter         'src=\"/'  'src=\"${INGRESS_ENTRY}/';
-            sub_filter         'action=\"/' 'action=\"${INGRESS_ENTRY}/';
-            sub_filter         '\"/api/' '\"${INGRESS_ENTRY}/api/';
-            sub_filter         '\`/api/' '\`${INGRESS_ENTRY}/api/';
-            sub_filter_types   application/javascript text/javascript;
-            sub_filter_once    off;
-        "
-    fi
-
-    cat > /etc/nginx/nginx.conf << EOF
+cat > /etc/nginx/nginx.conf << EOF
 user nginx;
 worker_processes auto;
 error_log /dev/stderr warn;
@@ -109,13 +92,8 @@ http {
             proxy_set_header   X-Forwarded-For   \$proxy_add_x_forwarded_for;
             proxy_set_header   X-Forwarded-Proto \$scheme;
             proxy_set_header   X-Ingress-Path    ${INGRESS_ENTRY};
-            proxy_set_header   Accept-Encoding   "";
-
             proxy_hide_header  Content-Security-Policy;
             proxy_hide_header  X-Frame-Options;
-
-            ${SUB_FILTER_RULES}
-            proxy_redirect     / ${INGRESS_ENTRY}/;
         }
     }
 
@@ -135,58 +113,6 @@ http {
     }
 }
 EOF
-else
-    cat > /etc/nginx/nginx.conf << 'EOF'
-user nginx;
-worker_processes auto;
-error_log /dev/stderr warn;
-pid /var/run/nginx.pid;
-
-events { worker_connections 1024; }
-
-http {
-    include      /etc/nginx/mime.types;
-    default_type application/octet-stream;
-    sendfile     on;
-    keepalive_timeout 65;
-
-    map $http_upgrade $connection_upgrade {
-        default upgrade;
-        ''      close;
-    }
-
-    server {
-        listen 8099 default_server;
-        location / {
-            proxy_pass         http://127.0.0.1:51822;
-            proxy_http_version 1.1;
-            proxy_buffering    off;
-            proxy_set_header   Upgrade           $http_upgrade;
-            proxy_set_header   Connection        $connection_upgrade;
-            proxy_set_header   Host              $host;
-            proxy_set_header   X-Real-IP         $remote_addr;
-            proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
-            proxy_set_header   X-Forwarded-Proto $scheme;
-        }
-    }
-
-    server {
-        listen 51821 default_server;
-        location / {
-            proxy_pass         http://127.0.0.1:51822;
-            proxy_http_version 1.1;
-            proxy_buffering    off;
-            proxy_set_header   Upgrade           $http_upgrade;
-            proxy_set_header   Connection        $connection_upgrade;
-            proxy_set_header   Host              $host;
-            proxy_set_header   X-Real-IP         $remote_addr;
-            proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
-            proxy_set_header   X-Forwarded-Proto $scheme;
-        }
-    }
-}
-EOF
-fi
 
 export WG_HOST="$WG_HOST"
 export WG_PORT="$WG_PORT"
