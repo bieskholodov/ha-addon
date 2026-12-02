@@ -23,7 +23,6 @@ if [ -z "$WG_HOST" ]; then
     exit 1
 fi
 
-# Определяем рабочую директорию конфигураций (зависит от форка)
 WG_DIR="/etc/wireguard"
 if [ -d "/etc/amnezia/amneziawg" ]; then
     WG_DIR="/etc/amnezia/amneziawg"
@@ -41,7 +40,6 @@ fi
 
 ethtool -K eth0 tx off rx off >/dev/null 2>&1 || true
 
-# Вычисляем подсеть из wg_default_address (например, 10.8.0.x -> 10.8.0.0/24)
 WG_SUBNET=$(echo "$WG_DEFAULT_ADDRESS" | sed 's/\.x$/\.0\/24/')
 
 iptables -C FORWARD -i wg0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -i wg0 -j ACCEPT
@@ -49,8 +47,6 @@ iptables -C FORWARD -o wg0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -o wg0
 iptables -t nat -C POSTROUTING -s "$WG_SUBNET" -o eth0 -j MASQUERADE 2>/dev/null || \
 iptables -t nat -A POSTROUTING -s "$WG_SUBNET" -o eth0 -j MASQUERADE
 
-# Настройка Nginx только для Home Assistant Ingress (порт 8099).
-# Прямой порт 51821 будет обслуживать сам Node.js напрямую, чтобы не ломать QR-коды и веб-интерфейс.
 mkdir -p /run/nginx /etc/nginx/http.d
 
 INGRESS_ENTRY=""
@@ -62,7 +58,6 @@ if [ -n "${SUPERVISOR_TOKEN}" ]; then
 fi
 
 if [ -n "${INGRESS_ENTRY}" ]; then
-    export NUXT_APP_BASE_URL="${INGRESS_ENTRY}/"
     cat > /etc/nginx/nginx.conf << EOF
 user nginx;
 worker_processes auto;
@@ -156,6 +151,7 @@ export WG_PATH="$WG_DIR"
 export WG_HOST="$WG_HOST"
 export WG_PORT="$WG_PORT"
 export PORT="51821"
+export INSECURE="true"
 export LANG="$LANG_UI"
 export LANGUAGE="$LANG_UI"
 export WG_DEFAULT_DNS="$WG_DEFAULT_DNS"
@@ -176,27 +172,21 @@ export H2="234567890"
 export H3="345678901"
 export H4="456789012"
 
-# Если wg0.json уже создан ранее без параметров обфускации — внедряем их принудительно
-if [ -f "$WG_DIR/wg0.json" ] && ! grep -q '"jc"' "$WG_DIR/wg0.json"; then
-    jq '.server += {"jc": 4, "jmin": 40, "jmax": 70, "s1": 42, "s2": 115, "h1": 123456789, "h2": 234567890, "h3": 345678901, "h4": 456789012}' \
-        "$WG_DIR/wg0.json" > "$WG_DIR/wg0.json.tmp" && mv "$WG_DIR/wg0.json.tmp" "$WG_DIR/wg0.json"
-fi
-
+# Хеширование пароля (без ошибок экранирования в sh)
 if [ -n "$PASSWORD" ]; then
-    case "$PASSWORD" in
-        \$2[aby]\$*)
-            export PASSWORD_HASH="$PASSWORD"
-            ;;
-        *)
-            export PASSWORD_HASH=$(node -e 'const bcrypt = require("bcryptjs"); console.log(bcrypt.hashSync(process.argv[1], 10));' "$PASSWORD")
-            ;;
-    esac
+    export PASSWORD_HASH=$(node -e '
+        const bcrypt = require("bcryptjs");
+        const pwd = process.argv[1];
+        if (/^\$2[aby]\$/.test(pwd)) {
+            process.stdout.write(pwd);
+        } else {
+            process.stdout.write(bcrypt.hashSync(pwd, 10));
+        }
+    ' "$PASSWORD")
     unset PASSWORD
-    export INSECURE="true"
 fi
 
-# Запускаем Nginx с проверкой (если в образе нет пользователя nginx, не падаем)
-nginx -t >/dev/null 2>&1 && nginx || echo "[WARN] Nginx не запущен, используем прямой порт 51821"
+nginx -t >/dev/null 2>&1 && nginx || echo "[WARN] Nginx не запущен"
 
 cd /app
 if [ -f /app/server/index.mjs ]; then
