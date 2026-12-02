@@ -1,5 +1,5 @@
 name: "AmneziaWG Easy"
-version: "4.7.8"
+version: "4.7.9"
 slug: "amnezia_wg_easy"
 description: "AmneziaWG + UI in one: VPN server with DPI traffic obfuscation, QR codes, and web management"
 url: "https://github.com/bieskholodov/ha-addon/"
