@@ -186,13 +186,24 @@ export UI_SHOW_UPDATE="false"
 export EXPERIMENTAL_AWG="true"
 
 if [ -n "$PASSWORD" ]; then
-    export PASSWORD="$PASSWORD"
+    # Если пароль уже в формате bcrypt ($2a$, $2b$, $2y$), используем как есть, иначе хешируем через node
+    case "$PASSWORD" in
+        \$2[aby]\$*)
+            export PASSWORD_HASH="$PASSWORD"
+            ;;
+        *)
+            export PASSWORD_HASH=$(node -e 'const bcrypt = require("bcryptjs"); console.log(bcrypt.hashSync(process.argv[1], 10));' "$PASSWORD")
+            ;;
+    esac
+    unset PASSWORD
+
     export INIT_ENABLED="true"
     export INIT_USERNAME="admin"
     export INIT_PASSWORD="$PASSWORD"
     export INIT_HOST="$WG_HOST"
     export INSECURE="true"
 fi
+
 
 nginx
 cd /app
