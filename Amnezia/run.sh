@@ -172,23 +172,17 @@ http {
 EOF
 fi
 
-# Преобразуем 10.8.0.x -> 10.8.0.0/24 для v15
-WG_CIDR=$(echo "$WG_DEFAULT_ADDRESS" | sed 's/\.x$/\.0\/24/')
-
+export WG_HOST="$WG_HOST"
+export WG_PORT="$WG_PORT"
 export PORT="51822"
-export EXPERIMENTAL_AWG="true"
-export OVERRIDE_AUTO_AWG="awg"
-export INSECURE="true"
-
-# Настройки первичной инициализации (применяются при чистой БД или RESET_DATA=true)
-export INIT_ENABLED="true"
-export INIT_USERNAME="admin"
-export INIT_PASSWORD="${PASSWORD:-admin}"
-export INIT_HOST="$WG_HOST"
-export INIT_PORT="$WG_PORT"
-export INIT_DNS="$WG_DEFAULT_DNS"
-export INIT_IPV4_CIDR="$WG_CIDR"
-export INIT_ALLOWED_IPS="$WG_ALLOWED_IPS"
+export LANG="$LANG_UI"
+export LANGUAGE="$LANG_UI"
+export WG_DEFAULT_DNS="$WG_DEFAULT_DNS"
+export WG_DEFAULT_ADDRESS="$WG_DEFAULT_ADDRESS"
+export WG_ALLOWED_IPS="$WG_ALLOWED_IPS"
+export WG_DEFAULT_DEVICE="eth0"
+export WG_DEVICE="eth0"
+export UI_SHOW_UPDATE="false"
 
 if [ -n "$PASSWORD" ]; then
     # Если пароль уже в формате bcrypt ($2a$, $2b$, $2y$), используем как есть, иначе хешируем через node
