@@ -52,7 +52,23 @@ if [ -n "${SUPERVISOR_TOKEN}" ]; then
 fi
 
 if [ -n "${INGRESS_ENTRY}" ]; then
-    export NUXT_APP_BASE_URL="${INGRESS_ENTRY}/"
+    # Если используется Nuxt (wg-easy v14+), он сам обрабатывает base URL,
+    # поэтому sub_filter не должен дублировать пути внутри JS-кода.
+    if [ -f /app/server/index.mjs ]; then
+        export NUXT_APP_BASE_URL="${INGRESS_ENTRY}/"
+        SUB_FILTER_RULES=""
+    else
+        SUB_FILTER_RULES="
+            sub_filter         'href=\"/' 'href=\"${INGRESS_ENTRY}/';
+            sub_filter         'src=\"/'  'src=\"${INGRESS_ENTRY}/';
+            sub_filter         'action=\"/' 'action=\"${INGRESS_ENTRY}/';
+            sub_filter         '\"/api/' '\"${INGRESS_ENTRY}/api/';
+            sub_filter         '\`/api/' '\`${INGRESS_ENTRY}/api/';
+            sub_filter_types   text/html application/javascript text/javascript;
+            sub_filter_once    off;
+        "
+    fi
+
     cat > /etc/nginx/nginx.conf << EOF
 user nginx;
 worker_processes auto;
@@ -90,15 +106,7 @@ http {
             proxy_hide_header  Content-Security-Policy;
             proxy_hide_header  X-Frame-Options;
 
-            sub_filter         'href="/' 'href="${INGRESS_ENTRY}/';
-            sub_filter         'src="/'  'src="${INGRESS_ENTRY}/';
-            sub_filter         'action="/' 'action="${INGRESS_ENTRY}/';
-            sub_filter         '"/api/' '"${INGRESS_ENTRY}/api/';
-            sub_filter         '\`/api/' '\`${INGRESS_ENTRY}/api/';
-            sub_filter         './api/' '${INGRESS_ENTRY}/api/';
-            sub_filter         '/api/' '${INGRESS_ENTRY}/api/';
-            sub_filter_types   *;
-            sub_filter_once    off;
+            ${SUB_FILTER_RULES}
             proxy_redirect     / ${INGRESS_ENTRY}/;
         }
     }
