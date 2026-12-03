@@ -12,6 +12,7 @@ CONFIG_PATH=/data/options.json
 WG_HOST=$(jq -r '.wg_host // empty' "$CONFIG_PATH")
 PASSWORD=$(jq -r '.password // empty' "$CONFIG_PATH")
 WG_PORT=$(jq -r '.wg_port // 51820' "$CONFIG_PATH")
+LANG_UI=$(jq -r '.lang // "ru"' "$CONFIG_PATH")
 WG_DEFAULT_DNS=$(jq -r '.wg_default_dns // "1.1.1.1"' "$CONFIG_PATH")
 WG_DEFAULT_ADDRESS=$(jq -r '.wg_default_address // "10.8.0.x"' "$CONFIG_PATH")
 WG_ALLOWED_IPS=$(jq -r '.wg_allowed_ips // "0.0.0.0/0"' "$CONFIG_PATH")
@@ -76,9 +77,13 @@ http {
         ''      close;
     }
 
+    map \$http_x_forwarded_proto \$real_scheme {
+        default \$http_x_forwarded_proto;
+        ''      https;
+    }
+
     server {
         listen 8099 default_server;
-
         location / {
             proxy_pass         http://127.0.0.1:51821;
             proxy_http_version 1.1;
@@ -88,7 +93,7 @@ http {
             proxy_set_header   Host              \$http_host;
             proxy_set_header   X-Real-IP         \$remote_addr;
             proxy_set_header   X-Forwarded-For   \$proxy_add_x_forwarded_for;
-            proxy_set_header   X-Forwarded-Proto \$scheme;
+            proxy_set_header   X-Forwarded-Proto \$real_scheme;
             proxy_set_header   X-Ingress-Path    ${INGRESS_ENTRY};
             proxy_set_header   Accept-Encoding   "";
 
@@ -101,6 +106,8 @@ http {
             sub_filter         '"/_nuxt/' '"${INGRESS_ENTRY}/_nuxt/';
             sub_filter         'href="/' 'href="${INGRESS_ENTRY}/';
             sub_filter         'src="/'  'src="${INGRESS_ENTRY}/';
+
+            proxy_redirect     http:// https://;
             proxy_redirect     / ${INGRESS_ENTRY}/;
         }
     }
@@ -133,7 +140,7 @@ http {
             proxy_buffering    off;
             proxy_set_header   Upgrade           $http_upgrade;
             proxy_set_header   Connection        $connection_upgrade;
-            proxy_set_header   Host              $http_host;
+            proxy_set_header   Host              $host;
             proxy_set_header   X-Real-IP         $remote_addr;
             proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
             proxy_set_header   X-Forwarded-Proto $scheme;
