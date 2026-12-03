@@ -26,6 +26,10 @@ DEFAULT_IFACE=$(ip route show default 2>/dev/null | awk '/default/ {print $5; ex
 [ -z "$DEFAULT_IFACE" ] && DEFAULT_IFACE="eth0"
 echo "[INFO] Используется сетевой интерфейс: $DEFAULT_IFACE"
 
+# Очистка зависших сокетов amneziawg-go и старого интерфейса wg0 перед запуском
+rm -rf /var/run/amneziawg/* /var/run/wireguard/*
+ip link del dev wg0 2>/dev/null || true
+
 WG_DIR="/etc/wireguard"
 mkdir -p "$WG_DIR"
 
@@ -120,10 +124,7 @@ http {
     }
 }
 EOF
-
 else
-    echo "No ingress entry found, running in direct mode"
-
     cat > /etc/nginx/nginx.conf << 'EOF'
 worker_processes auto;
 error_log /dev/stderr warn;
