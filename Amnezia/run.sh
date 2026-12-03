@@ -85,7 +85,9 @@ http {
         listen 8099 default_server;
 
         location / {
-            rewrite ^(.*)\$ ${INGRESS_ENTRY}\$1 break;
+            if (\$uri !~ "^${INGRESS_ENTRY}") {
+                rewrite ^(.*)\$ ${INGRESS_ENTRY}\$1 break;
+            }
             proxy_pass         http://127.0.0.1:51822;
             proxy_http_version 1.1;
             proxy_buffering    off;
@@ -102,7 +104,7 @@ http {
 
             sub_filter_types text/html;
             sub_filter_once  on;
-            sub_filter '</head>' '<script>(()=>{const dl=(u,name)=>{fetch(u,{credentials:"include"}).then(r=>{const d=r.headers.get("content-disposition")||"",m=d.match(/filename="?([^";]+)"?/i),n=name||(m?m[1]:"amneziawg.conf");return r.blob().then(b=>({b,n}));}).then(({b,n})=>{const o=URL.createObjectURL(b),a=document.createElement("a");a.href=o;a.download=n;c.call(a);setTimeout(()=>URL.revokeObjectURL(o),1000);});};const c=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(this.href&&this.href.includes("/configuration")&&!this.href.startsWith("blob:")){dl(this.href,this.download);return;}return c.apply(this,arguments);};document.addEventListener("click",e=>{const a=e.target.closest("a");if(a&&a.href&&a.href.includes("/configuration")&&!a.href.startsWith("blob:")){e.preventDefault();e.stopPropagation();dl(a.href,a.download);}},true);})();</script></head>';
+            sub_filter '</head>' '<script>(()=>{const dl=(u,name)=>{fetch(u,{credentials:"include"}).then(r=>{if(!r.ok)throw new Error(r.status);const d=r.headers.get("content-disposition")||"",m=d.match(/filename\*?=(?:UTF-8\x27\x27)?["\x27]?([^";\r\n]+)["\x27]?/i),n=(name&&name.trim())||(m?decodeURIComponent(m[1].replace(/["\x27]/g,"")):"client.conf");return r.blob().then(b=>({b,n}));}).then(({b,n})=>{const o=URL.createObjectURL(b),a=document.createElement("a");a.href=o;a.download=n;c.call(a);setTimeout(()=>URL.revokeObjectURL(o),1000);}).catch(err=>console.error("Download error:",err));};const c=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(this.href&&this.href.includes("/configuration")&&!this.href.startsWith("blob:")){dl(this.href,this.getAttribute("download"));return;}return c.apply(this,arguments);};document.addEventListener("click",e=>{const a=e.target.closest("a");if(a&&a.href&&a.href.includes("/configuration")&&!a.href.startsWith("blob:")){e.preventDefault();e.stopPropagation();dl(a.href,a.getAttribute("download"));}},true);})();</script></head>';
         }
     }
 
