@@ -100,9 +100,12 @@ http {
             proxy_read_timeout  3600;
             proxy_send_timeout  3600;
 
-      
+            sub_filter_types text/html;
+            sub_filter_once  on;
+            sub_filter '</head>' '<script>(()=>{const pfx="${INGRESS_ENTRY}";const c=HTMLAnchorElement.prototype.click;const dl=(u,n)=>{const p=u.includes("/api/")?u.slice(u.indexOf("/api/")):(u.includes("/cnf/")?u.slice(u.indexOf("/cnf/")):u);fetch(location.origin+pfx+p,{credentials:"include"}).then(r=>r.blob().then(b=>({b,d:r.headers.get("content-disposition")||""}))).then(({b,d})=>{const m=d.match(/filename="?([^";]+)"?/i),o=URL.createObjectURL(b),a=document.createElement("a");a.href=o;a.download=n||(m?m[1]:"wg.conf");c.call(a);setTimeout(()=>URL.revokeObjectURL(o),1000);});};HTMLAnchorElement.prototype.click=function(){if(this.href&&(this.href.includes("/configuration")||this.href.includes("/cnf/"))&&!this.href.startsWith("blob:")){dl(this.href,this.download);return;}return c.apply(this,arguments);};document.addEventListener("click",e=>{const a=e.target.closest("a");if(a&&a.href&&(a.href.includes("/configuration")||a.href.includes("/cnf/"))&&!a.href.startsWith("blob:")){e.preventDefault();dl(a.href,a.download);}},true);const fixImg=el=>{const s=el.getAttribute("src");if(s&&s.startsWith("/api/")&&!s.startsWith(pfx))el.src=pfx+s;};new MutationObserver(ms=>ms.forEach(m=>{if(m.type==="attributes"&&m.target.tagName==="IMG")fixImg(m.target);m.addedNodes.forEach(n=>{if(n.tagName==="IMG")fixImg(n);else if(n.querySelectorAll)n.querySelectorAll("img").forEach(fixImg);});})).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:["src"]});})();</script></head>';
         }
     }
+
 
     server {
         listen 51821 default_server;
