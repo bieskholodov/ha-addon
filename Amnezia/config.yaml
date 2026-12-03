@@ -43,7 +43,7 @@ schema:
   wg_host: str?
   password: password?
   wg_port: port
-  lang: list(ru|en|ro|uk|be|de|fr|es|it|pt|pl|tr|zh)
+  lang: list(ru|en|ro|uk|be|de|fr|es|it|pt|pl|tr|zh|no|ca|ko|vi|nl|is|th|hi)
   wg_default_dns: str
   wg_default_address: str
   wg_allowed_ips: str
