@@ -23,21 +23,23 @@ if [ -z "$WG_HOST" ]; then
     exit 1
 fi
 
-# Автоопределение активного сетевого интерфейса (eth0, enp2s0, end0 и т.д.)
 DEFAULT_IFACE=$(ip route show default 2>/dev/null | awk '/default/ {print $5; exit}')
 [ -z "$DEFAULT_IFACE" ] && DEFAULT_IFACE="eth0"
 echo "[INFO] Используется сетевой интерфейс: $DEFAULT_IFACE"
 
-WG_DIR="/etc/wireguard"
-if [ -d "/etc/amnezia/amneziawg" ]; then
-    WG_DIR="/etc/amnezia/amneziawg"
-fi
-mkdir -p "$WG_DIR"
+WG_DIR="/data/wireguard"
+mkdir -p "$WG_DIR" /etc/wireguard
 
 if [ "$RESET_DATA" = "true" ]; then
-    echo "[WARN] Выполняется сброс старых конфигураций..."
-    rm -rf /etc/wireguard/wg0.conf /etc/wireguard/wg0.json /etc/wireguard/wg-easy.db
-    rm -rf /etc/amnezia/amneziawg/wg0.conf /etc/amnezia/amneziawg/wg0.json /etc/amnezia/amneziawg/wg-easy.db
+    echo "[WARN] Выполняется сброс старых конфигураций и базы данных..."
+    rm -rf "${WG_DIR:?}"/*
+    rm -rf /etc/wireguard/*
+fi
+
+# Симлинк на случай, если внутренние скрипты обращаются напрямую к /etc/wireguard
+if [ ! -L /etc/wireguard ]; then
+    rm -rf /etc/wireguard
+    ln -s "$WG_DIR" /etc/wireguard
 fi
 
 if [ -f "$WG_DIR/wg0.conf" ]; then
@@ -151,54 +153,28 @@ http {
 EOF
 fi
 
-export WG_PATH="$WG_DIR"
-export WG_HOST="$WG_HOST"
-export WG_PORT="$WG_PORT"
+# Базовые настройки сервера wg-easy v15.5.0
 export PORT="51821"
+export HOST="0.0.0.0"
 export INSECURE="true"
-export LANG="$LANG_UI"
-export LANGUAGE="$LANG_UI"
-export WG_DEFAULT_DNS="$WG_DEFAULT_DNS"
-export WG_DEFAULT_ADDRESS="$WG_DEFAULT_ADDRESS"
-export WG_ALLOWED_IPS="$WG_ALLOWED_IPS"
-export WG_DEFAULT_DEVICE="$DEFAULT_IFACE"
+export WG_PATH="$WG_DIR"
 export WG_DEVICE="$DEFAULT_IFACE"
+export EXPERIMENTAL_AWG="true"
+export OVERRIDE_AUTO_AWG="awg"
 export UI_SHOW_UPDATE="false"
-export WG_PERSISTENT_KEEPALIVE="25"  
-export USE_GRAVATAR=true
-export DICEBEAR_TYPE=bottts
-export UI_TRAFFIC_STATS=true
-export UI_CHART_TYPE=1
-export WG_ENABLE_EXPIRES_TIME=true
-export WG_MTU="1280"
 
-# Параметры обфускации AmneziaWG 2.0 (S1-S4, диапазоны H1-H4, имитация I1)
-export JC="4"
-export JMIN="40"
-export JMAX="70"
-export S1="42"
-export S2="115"
-export S3="24"
-export S4="12"
-export H1="100000000-200000000"
-export H2="200000001-300000000"
-export H3="300000001-400000000"
-export H4="400000001-500000000"
-export I1="<b 0xc000000001><r 16>"
-
-# Хеширование пароля (без ошибок экранирования в sh)
-if [ -n "$PASSWORD" ]; then
-    export PASSWORD_HASH=$(node -e '
-        const bcrypt = require("bcryptjs");
-        const pwd = process.argv[1];
-        if (/^\$2[aby]\$/.test(pwd)) {
-            process.stdout.write(pwd);
-        } else {
-            process.stdout.write(bcrypt.hashSync(pwd, 10));
-        }
-    ' "$PASSWORD")
-    unset PASSWORD
+# Автоматическая инициализация при первом запуске (если база еще не создана)
+if [ ! -f "$WG_DIR/wg-easy.db" ] && [ -n "$PASSWORD" ]; then
+    export INIT_ENABLED="true"
+    export INIT_USERNAME="admin"
+    export INIT_PASSWORD="$PASSWORD"
+    export INIT_HOST="$WG_HOST"
+    export INIT_PORT="$WG_PORT"
+    export INIT_DNS="$WG_DEFAULT_DNS"
+    export INIT_IPV4_CIDR="$WG_SUBNET"
+    export INIT_ALLOWED_IPS="$WG_ALLOWED_IPS"
 fi
+unset PASSWORD
 
 if nginx -t; then
     nginx
