@@ -163,6 +163,9 @@ export UI_SHOW_UPDATE="false"
 export WG_PERSISTENT_KEEPALIVE="25"  
 export USE_GRAVATAR=true
 export DICEBEAR_TYPE=voxel-bot
+export UI_TRAFFIC_STATS=true
+export UI_CHART_TYPE=1
+export WG_ENABLE_EXPIRES_TIME=true
 
 # Параметры обфускации AmneziaWG
 export JC="4"
