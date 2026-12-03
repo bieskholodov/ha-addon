@@ -26,7 +26,6 @@ DEFAULT_IFACE=$(ip route show default 2>/dev/null | awk '/default/ {print $5; ex
 [ -z "$DEFAULT_IFACE" ] && DEFAULT_IFACE="eth0"
 echo "[INFO] Используется сетевой интерфейс: $DEFAULT_IFACE"
 
-# Очистка зависших сокетов amneziawg-go и старого интерфейса wg0 перед запуском
 rm -rf /var/run/amneziawg/* /var/run/wireguard/*
 ip link del dev wg0 2>/dev/null || true
 
@@ -85,21 +84,6 @@ http {
     server {
         listen 8099 default_server;
 
-        location ^~ /api/ {
-            rewrite ^(.*)\$ ${INGRESS_ENTRY}\$1 break;
-            proxy_pass         http://127.0.0.1:51822;
-            proxy_http_version 1.1;
-            proxy_buffering    off;
-            proxy_request_buffering off;
-            proxy_set_header   Host              localhost:51822;
-            proxy_set_header   Origin            http://localhost:51822;
-            proxy_set_header   X-Real-IP         \$remote_addr;
-            proxy_set_header   X-Forwarded-For   \$proxy_add_x_forwarded_for;
-            proxy_set_header   X-Forwarded-Proto https;
-            proxy_pass_header  Content-Disposition;
-            proxy_pass_header  Content-Type;
-        }
-
         location / {
             rewrite ^(.*)\$ ${INGRESS_ENTRY}\$1 break;
             proxy_pass         http://127.0.0.1:51822;
@@ -111,6 +95,7 @@ http {
             proxy_set_header   X-Real-IP         \$remote_addr;
             proxy_set_header   X-Forwarded-For   \$proxy_add_x_forwarded_for;
             proxy_set_header   X-Forwarded-Proto https;
+            proxy_cookie_path  / "/; Secure; SameSite=None";
             proxy_read_timeout  3600;
             proxy_send_timeout  3600;
         }
@@ -118,20 +103,6 @@ http {
 
     server {
         listen 51821 default_server;
-
-        location ^~ /api/ {
-            rewrite ^(.*)\$ ${INGRESS_ENTRY}\$1 break;
-            proxy_pass         http://127.0.0.1:51822;
-            proxy_http_version 1.1;
-            proxy_buffering    off;
-            proxy_set_header   Host              localhost:51822;
-            proxy_set_header   Origin            http://localhost:51822;
-            proxy_set_header   X-Real-IP         \$remote_addr;
-            proxy_set_header   X-Forwarded-For   \$proxy_add_x_forwarded_for;
-            proxy_set_header   X-Forwarded-Proto \$scheme;
-            proxy_pass_header  Content-Disposition;
-            proxy_pass_header  Content-Type;
-        }
 
         location / {
             rewrite ^(.*)\$ ${INGRESS_ENTRY}\$1 break;
