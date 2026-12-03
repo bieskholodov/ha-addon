@@ -1,19 +1,25 @@
 configuration:
   wg_host:
     name: External Server Host / DDNS
-    description: Public static IP address or domain name that clients will use to connect from the internet.
+    description: Public static IP address or DDNS domain name that clients will use to connect from the internet.
   password:
-    name: Web UI Password
-    description: Password to protect the management web interface (plain text or bcrypt hash supported). Leave empty to disable authentication.
+    name: Initial Admin Password
+    description: Password used to automatically create the initial 'admin' account on first startup. Leave empty to configure via the browser setup wizard.
+  wg_port:
+    name: AmneziaWG VPN Port
+    description: UDP port on which the AmneziaWG server listens for incoming VPN connections (default is 51820).
   wg_default_dns:
     name: Default DNS Server
     description: DNS server automatically assigned to newly created client configurations (e.g., 1.1.1.1 or 8.8.8.8).
   wg_default_address:
     name: VPN Client Subnet
-    description: Internal IP address range assigned to clients inside the VPN tunnel (default is 10.8.0.x).
+    description: Internal IPv4 address range assigned to clients inside the VPN tunnel (default is 10.8.0.x).
+  wg_allowed_ips:
+    name: Default Allowed IPs
+    description: Traffic routing rule for clients (0.0.0.0/0 routes all traffic through the VPN; specify a local subnet for split-tunneling).
   reset_data:
     name: Reset Database on Startup
-    description: WARNING! When enabled, deletes all existing keys and clients on the next add-on startup. Remember to turn it off afterwards.
+    description: WARNING! When enabled, deletes all existing keys, clients, and the database on the next startup. Turn it back off afterwards.
 network:
   51820/udp: AmneziaWG VPN Tunnel Port (UDP)
-  51821/tcp: Web Management Interface (TCP)
+  51821/tcp: Direct Web Management Interface (TCP)
