@@ -85,26 +85,22 @@ http {
             proxy_buffering    off;
             proxy_set_header   Upgrade           \$http_upgrade;
             proxy_set_header   Connection        \$connection_upgrade;
-            proxy_set_header   Host              \$host;
+            proxy_set_header   Host              \$http_host;
             proxy_set_header   X-Real-IP         \$remote_addr;
             proxy_set_header   X-Forwarded-For   \$proxy_add_x_forwarded_for;
             proxy_set_header   X-Forwarded-Proto \$scheme;
+            proxy_set_header   X-Forwarded-Prefix ${INGRESS_ENTRY};
             proxy_set_header   X-Ingress-Path    ${INGRESS_ENTRY};
             proxy_set_header   Accept-Encoding   "";
 
             proxy_hide_header  Content-Security-Policy;
             proxy_hide_header  X-Frame-Options;
 
-            sub_filter         'baseURL:"/"' 'baseURL:"${INGRESS_ENTRY}/"';
-            sub_filter         '"/_nuxt/' '"${INGRESS_ENTRY}/_nuxt/';
+            sub_filter         '</head>' '<base href="${INGRESS_ENTRY}/"></head>';
             sub_filter         'href="/' 'href="${INGRESS_ENTRY}/';
             sub_filter         'src="/'  'src="${INGRESS_ENTRY}/';
             sub_filter         'action="/' 'action="${INGRESS_ENTRY}/';
-            sub_filter         '"/api/' '"${INGRESS_ENTRY}/api/';
-            sub_filter         '\`/api/' '\`${INGRESS_ENTRY}/api/';
-            sub_filter         './api/' '${INGRESS_ENTRY}/api/';
-            sub_filter         '/api/' '${INGRESS_ENTRY}/api/';
-            sub_filter_types   *;
+            sub_filter_types   text/html;
             sub_filter_once    off;
             proxy_redirect     / ${INGRESS_ENTRY}/;
         }
@@ -138,7 +134,7 @@ http {
             proxy_buffering    off;
             proxy_set_header   Upgrade           $http_upgrade;
             proxy_set_header   Connection        $connection_upgrade;
-            proxy_set_header   Host              $host;
+            proxy_set_header   Host              $http_host;
             proxy_set_header   X-Real-IP         $remote_addr;
             proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
             proxy_set_header   X-Forwarded-Proto $scheme;
