@@ -1,10 +1,10 @@
 FROM golang:1.23-alpine AS builder
 RUN apk add --no-cache git make gcc musl-dev linux-headers
 
-RUN go install ://github.com && \
+RUN go install github.com/amnezia-vpn/amneziawg-go@latest && \
     cp /go/bin/amneziawg-go /usr/local/bin/amneziawg-go
 
-RUN git clone --depth 1 https://github.com /src/awg-tools && \
+RUN git clone --depth 1 https://github.com/amnezia-vpn/amneziawg-tools.git /src/awg-tools && \
     cd /src/awg-tools/src && make && make install
 
 FROM ghcr.io/wg-easy/wg-easy:15.5.0
