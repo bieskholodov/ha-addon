@@ -12,7 +12,6 @@ CONFIG_PATH=/data/options.json
 WG_HOST=$(jq -r '.wg_host // empty' "$CONFIG_PATH")
 PASSWORD=$(jq -r '.password // empty' "$CONFIG_PATH")
 WG_PORT=$(jq -r '.wg_port // 51820' "$CONFIG_PATH")
-LANG_UI=$(jq -r '.lang // "ru"' "$CONFIG_PATH")
 WG_DEFAULT_DNS=$(jq -r '.wg_default_dns // "1.1.1.1"' "$CONFIG_PATH")
 WG_DEFAULT_ADDRESS=$(jq -r '.wg_default_address // "10.8.0.x"' "$CONFIG_PATH")
 WG_ALLOWED_IPS=$(jq -r '.wg_allowed_ips // "0.0.0.0/0"' "$CONFIG_PATH")
@@ -59,6 +58,8 @@ if [ -n "${SUPERVISOR_TOKEN}" ]; then
 fi
 
 if [ -n "${INGRESS_ENTRY}" ]; then
+    export NUXT_APP_BASE_URL="${INGRESS_ENTRY}/"
+
     cat > /etc/nginx/nginx.conf << EOF
 worker_processes auto;
 error_log /dev/stderr warn;
@@ -77,43 +78,52 @@ http {
         ''      close;
     }
 
-    map \$http_x_forwarded_proto \$real_scheme {
-        default \$http_x_forwarded_proto;
-        ''      https;
-    }
-
     server {
         listen 8099 default_server;
         location / {
-            proxy_pass         http://127.0.0.1:51821;
+            rewrite ^(.*)\$ ${INGRESS_ENTRY}\$1 break;
+            proxy_pass         http://127.0.0.1:51822;
             proxy_http_version 1.1;
             proxy_buffering    off;
             proxy_set_header   Upgrade           \$http_upgrade;
             proxy_set_header   Connection        \$connection_upgrade;
-            proxy_set_header   Host              \$http_host;
+            proxy_set_header   Host              localhost:51822;
             proxy_set_header   X-Real-IP         \$remote_addr;
             proxy_set_header   X-Forwarded-For   \$proxy_add_x_forwarded_for;
-            proxy_set_header   X-Forwarded-Proto \$real_scheme;
-            proxy_set_header   X-Ingress-Path    ${INGRESS_ENTRY};
+            proxy_set_header   X-Forwarded-Proto https;
+            proxy_read_timeout  3600;
+            proxy_send_timeout  3600;
+        }
+    }
+
+    server {
+        listen 51821 default_server;
+        location / {
+            rewrite ^(.*)\$ ${INGRESS_ENTRY}\$1 break;
+            proxy_pass         http://127.0.0.1:51822;
+            proxy_http_version 1.1;
+            proxy_buffering    off;
+            proxy_set_header   Upgrade           \$http_upgrade;
+            proxy_set_header   Connection        \$connection_upgrade;
+            proxy_set_header   Host              localhost:51822;
+            proxy_set_header   X-Real-IP         \$remote_addr;
+            proxy_set_header   X-Forwarded-For   \$proxy_add_x_forwarded_for;
+            proxy_set_header   X-Forwarded-Proto \$scheme;
+            proxy_read_timeout  3600;
+            proxy_send_timeout  3600;
             proxy_set_header   Accept-Encoding   "";
-
-            proxy_hide_header  Content-Security-Policy;
-            proxy_hide_header  X-Frame-Options;
-
-            sub_filter_types   text/html;
+            sub_filter         '${INGRESS_ENTRY}/' '/';
+            sub_filter_types   application/javascript text/javascript application/json text/css;
             sub_filter_once    off;
-            sub_filter         'baseURL:"/"' 'baseURL:"${INGRESS_ENTRY}/"';
-            sub_filter         '"/_nuxt/' '"${INGRESS_ENTRY}/_nuxt/';
-            sub_filter         'href="/' 'href="${INGRESS_ENTRY}/';
-            sub_filter         'src="/'  'src="${INGRESS_ENTRY}/';
-
-            proxy_redirect     http:// https://;
-            proxy_redirect     / ${INGRESS_ENTRY}/;
+            proxy_redirect     ${INGRESS_ENTRY}/ /;
         }
     }
 }
 EOF
+
 else
+    echo "No ingress entry found, running in direct mode"
+
     cat > /etc/nginx/nginx.conf << 'EOF'
 worker_processes auto;
 error_log /dev/stderr warn;
@@ -135,22 +145,41 @@ http {
     server {
         listen 8099 default_server;
         location / {
-            proxy_pass         http://127.0.0.1:51821;
+            proxy_pass         http://127.0.0.1:51822;
             proxy_http_version 1.1;
             proxy_buffering    off;
             proxy_set_header   Upgrade           $http_upgrade;
             proxy_set_header   Connection        $connection_upgrade;
-            proxy_set_header   Host              $host;
+            proxy_set_header   Host              localhost:51822;
             proxy_set_header   X-Real-IP         $remote_addr;
             proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
             proxy_set_header   X-Forwarded-Proto $scheme;
+            proxy_read_timeout  3600;
+            proxy_send_timeout  3600;
+        }
+    }
+
+    server {
+        listen 51821 default_server;
+        location / {
+            proxy_pass         http://127.0.0.1:51822;
+            proxy_http_version 1.1;
+            proxy_buffering    off;
+            proxy_set_header   Upgrade           $http_upgrade;
+            proxy_set_header   Connection        $connection_upgrade;
+            proxy_set_header   Host              localhost:51822;
+            proxy_set_header   X-Real-IP         $remote_addr;
+            proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+            proxy_set_header   X-Forwarded-Proto $scheme;
+            proxy_read_timeout  3600;
+            proxy_send_timeout  3600;
         }
     }
 }
 EOF
 fi
 
-export PORT="51821"
+export PORT="51822"
 export HOST="0.0.0.0"
 export INSECURE="true"
 export WG_PATH="$WG_DIR"
