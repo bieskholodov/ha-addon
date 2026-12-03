@@ -195,6 +195,7 @@ export WG_DEVICE="$DEFAULT_IFACE"
 export EXPERIMENTAL_AWG="true"
 export OVERRIDE_AUTO_AWG="awg"
 export UI_SHOW_UPDATE="false"
+export DICEBEAR_TYPE="bottts"
 
 if [ ! -f "$WG_DIR/wg-easy.db" ] && [ -n "$PASSWORD" ]; then
     export INIT_ENABLED="true"
