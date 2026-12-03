@@ -8,7 +8,7 @@ RUN go install "${GIT_HOST}/${GIT_ORG}/amneziawg-go@latest" && \
     cp /go/bin/amneziawg-go /usr/local/bin/amneziawg-go
 
 RUN git clone --depth 1 "https://${GIT_HOST}/${GIT_ORG}/amneziawg-tools.git" /src/awg-tools && \
-    cd /src/awg-tools/src && make && make WITH_WGQUICK=yes PREFIX=/usr install
+    cd /src/awg-tools/src && make && make install WITH_WGQUICK=yes PREFIX=/usr
 
 FROM ghcr.io/wg-easy/wg-easy:15.5.0
 
@@ -26,6 +26,9 @@ RUN apk add --no-cache jq iptables ip6tables bash curl iproute2 nginx ethtool &&
 
 COPY run.sh /run.sh
 RUN sed -i 's/\r$//' /run.sh && chmod a+x /run.sh
+
+HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:8099/ >/dev/null || exit 1
 
 ENTRYPOINT []
 CMD [ "/bin/sh", "/run.sh" ]
