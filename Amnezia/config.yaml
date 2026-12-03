@@ -2,7 +2,7 @@ name: "AmneziaWG Easy"
 version: "5.0.5"
 slug: "amnezia_wg_easy"
 description: "AmneziaWG + UI in one: VPN server with DPI traffic obfuscation, QR codes, and web management"
-url: "https://github.com/bieskholodov/ha-addon/"
+url: "https://github.com/bieskholodov/ha-addon/
 init: false
 arch:
   - amd64
@@ -20,7 +20,6 @@ ingress_port: 8099
 panel_icon: mdi:shield-key
 panel_title: AmneziaWG
 webui: "http://[HOST]:[PORT:51821]"
-kernel_modules: true
 privileged:
   - NET_ADMIN
   - SYS_MODULE
@@ -34,7 +33,6 @@ options:
   wg_host: ""
   password: ""
   wg_port: 51820
-  lang: "en"
   wg_default_dns: "1.1.1.1"
   wg_default_address: "10.8.0.x"
   wg_allowed_ips: "0.0.0.0/0"
@@ -43,7 +41,6 @@ schema:
   wg_host: str?
   password: password?
   wg_port: port
-  lang: list(en|ru|ro|uk|be|de|fr|es|it|pt|pl|tr|zh|no|ca|ko|vi|nl|is|th|hi)
   wg_default_dns: str
   wg_default_address: str
   wg_allowed_ips: str
