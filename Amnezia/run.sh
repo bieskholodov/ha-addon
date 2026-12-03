@@ -162,7 +162,7 @@ export WG_DEVICE="eth0"
 export UI_SHOW_UPDATE="false"
 export WG_PERSISTENT_KEEPALIVE="25"  
 export USE_GRAVATAR=true
-export DICEBEAR_TYPE=voxel-bot
+export DICEBEAR_TYPE=bottts
 export UI_TRAFFIC_STATS=true
 export UI_CHART_TYPE=1
 export WG_ENABLE_EXPIRES_TIME=true
@@ -178,10 +178,7 @@ export H2="234567890"
 export H3="345678901"
 export H4="456789012"
 
-# Подмена версии API и стиля DiceBear на 11.x/voxel-bot (случайные воксельные роботы)
-if [ -n "$DICEBEAR_TYPE" ]; then
-    find /app -type f \( -name "*.js" -o -name "*.mjs" -o -name "*.html" \) -exec sed -i -E "s|api\.dicebear\.com/[0-9]+\.x/[a-zA-Z0-9_-]+/|://dicebear.com{DICEBEAR_TYPE}/|g" {} + 2>/dev/null || true
-fi
+
 
 # Хеширование пароля (без ошибок экранирования в sh)
 if [ -n "$PASSWORD" ]; then
