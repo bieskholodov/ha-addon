@@ -23,6 +23,11 @@ if [ -z "$WG_HOST" ]; then
     exit 1
 fi
 
+# Автоопределение активного сетевого интерфейса (eth0, enp2s0, end0 и т.д.)
+DEFAULT_IFACE=$(ip route show default 2>/dev/null | awk '/default/ {print $5; exit}')
+[ -z "$DEFAULT_IFACE" ] && DEFAULT_IFACE="eth0"
+echo "[INFO] Используется сетевой интерфейс: $DEFAULT_IFACE"
+
 WG_DIR="/etc/wireguard"
 if [ -d "/etc/amnezia/amneziawg" ]; then
     WG_DIR="/etc/amnezia/amneziawg"
@@ -30,22 +35,23 @@ fi
 mkdir -p "$WG_DIR"
 
 if [ "$RESET_DATA" = "true" ]; then
+    echo "[WARN] Выполняется сброс старых конфигураций..."
     rm -rf /etc/wireguard/wg0.conf /etc/wireguard/wg0.json /etc/wireguard/wg-easy.db
     rm -rf /etc/amnezia/amneziawg/wg0.conf /etc/amnezia/amneziawg/wg0.json /etc/amnezia/amneziawg/wg-easy.db
 fi
 
 if [ -f "$WG_DIR/wg0.conf" ]; then
-    sed -i 's/-o enp2s0/-o eth0/g' "$WG_DIR/wg0.conf"
+    sed -i "s/-o enp2s0/-o ${DEFAULT_IFACE}/g; s/-o eth0/-o ${DEFAULT_IFACE}/g" "$WG_DIR/wg0.conf"
 fi
 
-ethtool -K eth0 tx off rx off >/dev/null 2>&1 || true
+ethtool -K "$DEFAULT_IFACE" tx off rx off >/dev/null 2>&1 || true
 
 WG_SUBNET=$(echo "$WG_DEFAULT_ADDRESS" | sed 's/\.x$/\.0\/24/')
 
 iptables -C FORWARD -i wg0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -i wg0 -j ACCEPT
 iptables -C FORWARD -o wg0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -o wg0 -j ACCEPT
-iptables -t nat -C POSTROUTING -s "$WG_SUBNET" -o eth0 -j MASQUERADE 2>/dev/null || \
-iptables -t nat -A POSTROUTING -s "$WG_SUBNET" -o eth0 -j MASQUERADE
+iptables -t nat -C POSTROUTING -s "$WG_SUBNET" -o "$DEFAULT_IFACE" -j MASQUERADE 2>/dev/null || \
+iptables -t nat -A POSTROUTING -s "$WG_SUBNET" -o "$DEFAULT_IFACE" -j MASQUERADE
 
 mkdir -p /run/nginx /etc/nginx/http.d
 
@@ -59,7 +65,6 @@ fi
 
 if [ -n "${INGRESS_ENTRY}" ]; then
     cat > /etc/nginx/nginx.conf << EOF
-user nginx;
 worker_processes auto;
 error_log /dev/stderr warn;
 pid /var/run/nginx.pid;
@@ -111,7 +116,6 @@ http {
 EOF
 else
     cat > /etc/nginx/nginx.conf << 'EOF'
-user nginx;
 worker_processes auto;
 error_log /dev/stderr warn;
 pid /var/run/nginx.pid;
@@ -157,8 +161,8 @@ export LANGUAGE="$LANG_UI"
 export WG_DEFAULT_DNS="$WG_DEFAULT_DNS"
 export WG_DEFAULT_ADDRESS="$WG_DEFAULT_ADDRESS"
 export WG_ALLOWED_IPS="$WG_ALLOWED_IPS"
-export WG_DEFAULT_DEVICE="eth0"
-export WG_DEVICE="eth0"
+export WG_DEFAULT_DEVICE="$DEFAULT_IFACE"
+export WG_DEVICE="$DEFAULT_IFACE"
 export UI_SHOW_UPDATE="false"
 export WG_PERSISTENT_KEEPALIVE="25"  
 export USE_GRAVATAR=true
@@ -166,19 +170,21 @@ export DICEBEAR_TYPE=bottts
 export UI_TRAFFIC_STATS=true
 export UI_CHART_TYPE=1
 export WG_ENABLE_EXPIRES_TIME=true
+export WG_MTU="1280"
 
-# Параметры обфускации AmneziaWG
+# Параметры обфускации AmneziaWG 2.0 (S1-S4, диапазоны H1-H4, имитация I1)
 export JC="4"
 export JMIN="40"
 export JMAX="70"
 export S1="42"
 export S2="115"
-export H1="123456789"
-export H2="234567890"
-export H3="345678901"
-export H4="456789012"
-
-
+export S3="24"
+export S4="12"
+export H1="100000000-200000000"
+export H2="200000001-300000000"
+export H3="300000001-400000000"
+export H4="400000001-500000000"
+export I1="<b 0xc000000001><r 16>"
 
 # Хеширование пароля (без ошибок экранирования в sh)
 if [ -n "$PASSWORD" ]; then
@@ -194,7 +200,11 @@ if [ -n "$PASSWORD" ]; then
     unset PASSWORD
 fi
 
-nginx -t >/dev/null 2>&1 && nginx || echo "[WARN] Nginx не запущен"
+if nginx -t; then
+    nginx
+else
+    echo "[WARN] Ошибка конфигурации Nginx, веб-интерфейс будет доступен только напрямую по порту 51821"
+fi
 
 cd /app
 if [ -f /app/server/index.mjs ]; then
