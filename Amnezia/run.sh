@@ -79,8 +79,79 @@ fi
 if [ -n "${INGRESS_ENTRY}" ]; then
     export NUXT_APP_BASE_URL="${INGRESS_ENTRY}/"
 
-    # Скрипт перехвата скачивания файлов и исправления путей QR-кодов (<img>) внутри Ingress
-    INGRESS_FIX_JS="<script>(()=>{const pfx=\"${INGRESS_ENTRY}\";const c=HTMLAnchorElement.prototype.click;const dl=(u,n)=>{const p=u.includes(\"/api/\")?u.slice(u.indexOf(\"/api/\")):(u.includes(\"/cnf/\")?u.slice(u.indexOf(\"/cnf/\")):u);fetch(location.origin+pfx+p,{credentials:\"include\"}).then(r=>r.blob().then(b=>({b,d:r.headers.get(\"content-disposition\")||\"\"}))).then(({b,d})=>{const m=d.match(/filename=\"?([^\";]+)\"?/i),o=URL.createObjectURL(b),a=document.createElement(\"a\");a.href=o;a.download=n||(m?m[1]:\"wg.conf\");c.call(a);setTimeout(()=>URL.revokeObjectURL(o),1000);});};HTMLAnchorElement.prototype.click=function(){if(this.href&&(this.href.includes(\"/configuration\")||this.href.includes(\"/cnf/\"))&&!this.href.startsWith(\"blob:\")){dl(this.href,this.download);return;}return c.apply(this,arguments);};document.addEventListener(\"click\",e=>{const a=e.target.closest(\"a\");if(a&&a.href&&(a.href.includes(\"/configuration\")||a.href.includes(\"/cnf/\"))&&!a.href.startsWith(\"blob:\")){e.preventDefault();dl(a.href,a.download);}},true);const fixImg=(el)=>{const s=el.getAttribute(\"src\");if(s&&s.startsWith(\"/api/\")){el.src=pfx+s;}};new MutationObserver(ms=>ms.forEach(m=>{if(m.type===\"attributes\"&&m.target.tagName===\"IMG\")fixImg(m.target);m.addedNodes.forEach(n=>{if(n.tagName===\"IMG\")fixImg(n);else if(n.querySelectorAll)n.querySelectorAll(\"img\").forEach(fixImg);});})).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:[\"src\"]});})();</script>"
+    # Отдельный JS-файл для исправления скачивания конфигов и путей QR-кодов внутри Ingress
+    cat > /etc/nginx/ingress-fix.js << 'EOFJS'
+(() => {
+  const mBase = window.location.pathname.match(/^(\/api\/hassio_ingress\/[^\/]+)/);
+  const pfx = mBase ? mBase[1] : '';
+  if (!pfx) return;
+
+  const origClick = HTMLAnchorElement.prototype.click;
+  const downloadFile = (url, name) => {
+    const idxApi = url.indexOf('/api/');
+    const idxCnf = url.indexOf('/cnf/');
+    const path = idxApi !== -1 ? url.slice(idxApi) : (idxCnf !== -1 ? url.slice(idxCnf) : url);
+    const fullUrl = path.startsWith(pfx) ? path : pfx + path;
+
+    fetch(location.origin + fullUrl, { credentials: 'include' })
+      .then(r => r.blob().then(b => ({ b, d: r.headers.get('content-disposition') || '' })))
+      .then(({ b, d }) => {
+        const m = d.match(/filename="?([^";]+)"?/i);
+        const objUrl = URL.createObjectURL(b);
+        const a = document.createElement('a');
+        a.href = objUrl;
+        a.download = name || (m ? m[1] : 'wg.conf');
+        origClick.call(a);
+        setTimeout(() => URL.revokeObjectURL(objUrl), 1000);
+      });
+  };
+
+  HTMLAnchorElement.prototype.click = function () {
+    if (this.href && (this.href.includes('/configuration') || this.href.includes('/cnf/')) && !this.href.startsWith('blob:')) {
+      downloadFile(this.href, this.download);
+      return;
+    }
+    return origClick.apply(this, arguments);
+  };
+
+  document.addEventListener('click', e => {
+    const a = e.target.closest('a');
+    if (a && a.href && (a.href.includes('/configuration') || a.href.includes('/cnf/')) && !a.href.startsWith('blob:')) {
+      e.preventDefault();
+      downloadFile(a.href, a.download);
+    }
+  }, true);
+
+  const fixImg = (el) => {
+    const src = el.getAttribute('src');
+    if (src && src.startsWith('/api/') && !src.startsWith(pfx)) {
+      el.setAttribute('src', pfx + src);
+    }
+  };
+
+  const observer = new MutationObserver(mutations => {
+    for (const m of mutations) {
+      if (m.type === 'attributes' && m.target.tagName === 'IMG') {
+        fixImg(m.target);
+      }
+      for (const node of m.addedNodes) {
+        if (node.tagName === 'IMG') {
+          fixImg(node);
+        } else if (node.querySelectorAll) {
+          node.querySelectorAll('img').forEach(fixImg);
+        }
+      }
+    }
+  });
+
+  observer.observe(document.documentElement, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['src']
+  });
+})();
+EOFJS
 
     cat > /etc/nginx/nginx.conf << EOF
 worker_processes auto;
@@ -106,6 +177,11 @@ http {
     server {
         listen 8099 default_server;
 
+        location = /ingress-fix.js {
+            alias /etc/nginx/ingress-fix.js;
+            default_type application/javascript;
+        }
+
         location / {
             rewrite ^(.*)\$ ${INGRESS_ENTRY}\$1 break;
             proxy_pass         http://127.0.0.1:51822;
@@ -118,13 +194,12 @@ http {
             proxy_set_header   X-Forwarded-For   \$proxy_add_x_forwarded_for;
             proxy_set_header   X-Forwarded-Proto \$scheme;
             proxy_set_header   Accept-Encoding   "";
-            proxy_cookie_path  / /;
             proxy_read_timeout 3600;
             proxy_send_timeout 3600;
 
             sub_filter_types text/html;
             sub_filter_once  on;
-            sub_filter '</head>' '${INGRESS_FIX_JS}</head>';
+            sub_filter '</head>' '<script src="${INGRESS_ENTRY}/ingress-fix.js"></script></head>';
         }
     }
 
@@ -207,47 +282,3 @@ http {
             proxy_set_header   X-Real-IP         $remote_addr;
             proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
             proxy_set_header   X-Forwarded-Proto $scheme;
-            proxy_read_timeout 3600;
-            proxy_send_timeout 3600;
-        }
-    }
-}
-EOF
-fi
-
-# ==========================================
-# 6. Переменные окружения и запуск панели
-# ==========================================
-export PORT="51822"
-export HOST="0.0.0.0"
-export INSECURE="true"
-export WG_PATH="$WG_DIR"
-export WG_DEVICE="$DEFAULT_IFACE"
-export EXPERIMENTAL_AWG="true"
-export OVERRIDE_AUTO_AWG="awg"
-export UI_SHOW_UPDATE="false"
-
-if [ ! -f "$WG_DIR/wg-easy.db" ] && [ -n "$PASSWORD" ]; then
-    export INIT_ENABLED="true"
-    export INIT_USERNAME="admin"
-    export INIT_PASSWORD="$PASSWORD"
-    export INIT_HOST="$WG_HOST"
-    export INIT_PORT="$WG_PORT"
-    export INIT_DNS="$WG_DEFAULT_DNS"
-    export INIT_IPV4_CIDR="$WG_SUBNET"
-    export INIT_ALLOWED_IPS="$WG_ALLOWED_IPS"
-fi
-unset PASSWORD
-
-if nginx -t; then
-    nginx
-else
-    echo "[WARN] Ошибка конфигурации Nginx"
-fi
-
-cd /app
-if [ -f /app/server/index.mjs ]; then
-    exec node /app/server/index.mjs
-else
-    exec node server.js
-fi
