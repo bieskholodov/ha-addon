@@ -102,7 +102,7 @@ http {
 
             sub_filter_types text/html;
             sub_filter_once  on;
-            sub_filter '</head>' '<script>(()=>{const c=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(this.href&&this.href.includes("/configuration")&&!this.href.startsWith("blob:")){fetch(this.href,{credentials:"include"}).then(r=>{const d=r.headers.get("content-disposition")||"",m=d.match(/filename="?([^";]+)"?/i),n=this.download||(m?m[1]:"amneziawg.conf");return r.blob().then(b=>({b,n}));}).then(({b,n})=>{const u=URL.createObjectURL(b),a=document.createElement("a");a.href=u;a.download=n;c.call(a);setTimeout(()=>URL.revokeObjectURL(u),1000);});return;}return c.apply(this,arguments);};})();</script></head>';
+            sub_filter '</head>' '<script>(()=>{const dl=(u,name)=>{fetch(u,{credentials:"include"}).then(r=>{const d=r.headers.get("content-disposition")||"",m=d.match(/filename="?([^";]+)"?/i),n=name||(m?m[1]:"amneziawg.conf");return r.blob().then(b=>({b,n}));}).then(({b,n})=>{const o=URL.createObjectURL(b),a=document.createElement("a");a.href=o;a.download=n;c.call(a);setTimeout(()=>URL.revokeObjectURL(o),1000);});};const c=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(this.href&&this.href.includes("/configuration")&&!this.href.startsWith("blob:")){dl(this.href,this.download);return;}return c.apply(this,arguments);};document.addEventListener("click",e=>{const a=e.target.closest("a");if(a&&a.href&&a.href.includes("/configuration")&&!a.href.startsWith("blob:")){e.preventDefault();e.stopPropagation();dl(a.href,a.download);}},true);})();</script></head>';
         }
     }
 
