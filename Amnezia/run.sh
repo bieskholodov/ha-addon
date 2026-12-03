@@ -50,6 +50,11 @@ iptables -C FORWARD -o wg0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -o wg0
 iptables -t nat -C POSTROUTING -s "$WG_SUBNET" -o "$DEFAULT_IFACE" -j MASQUERADE 2>/dev/null || \
 iptables -t nat -A POSTROUTING -s "$WG_SUBNET" -o "$DEFAULT_IFACE" -j MASQUERADE
 
+# Патчим фронтенд wg-easy (замена заглушки Gravatar на роботов и генерация роботов для обычных имен)
+if [ -d /app ]; then
+    find /app -type f \( -name "*.js" -o -name "*.mjs" \) -exec sed -i 's/d=mp/d=robohash/g; s/d=identicon/d=robohash/g; s/d=retro/d=robohash/g; s/d=blank/d=robohash/g' {} + 2>/dev/null || true
+fi
+
 mkdir -p /run/nginx /etc/nginx/http.d
 
 INGRESS_ENTRY=""
@@ -59,6 +64,8 @@ if [ -n "${SUPERVISOR_TOKEN}" ]; then
         http://supervisor/addons/self/info 2>/dev/null | \
         jq --raw-output '.data.ingress_entry // empty')
 fi
+
+AVATAR_JS='setInterval(()=>{document.querySelectorAll("img").forEach(i=>{if(i.src&&i.src.includes("gravatar.com/avatar/")&&!i.src.includes("d=robohash")){const u=new URL(i.src);u.searchParams.set("d","robohash");i.src=u.toString();}});document.querySelectorAll("span.rounded-full,div.rounded-full").forEach(e=>{if(!e.querySelector("img")&&e.querySelector("svg")&&e.offsetWidth>=28&&e.offsetWidth<=56){const r=e.closest("div.flex.items-center")||e.parentElement;const t=r?Array.from(r.querySelectorAll("span,div,p")).map(x=>x.textContent.trim()).find(s=>s&&s.length<40&&!s.includes("10.")&&!s.includes(":")):"";if(t){e.innerHTML="<img src=\"https://robohash.org/"+encodeURIComponent(t)+"?set=set1&size=80x80\" style=\"width:100%;height:100%;border-radius:9999px;object-fit:cover\">";}}});},800);'
 
 if [ -n "${INGRESS_ENTRY}" ]; then
     export NUXT_APP_BASE_URL="${INGRESS_ENTRY}/"
@@ -102,7 +109,7 @@ http {
 
             sub_filter_types text/html;
             sub_filter_once  on;
-            sub_filter '</head>' '<script>(()=>{const c=HTMLAnchorElement.prototype.click;const dl=(u,n)=>{const p=u.includes("/api/")?u.slice(u.indexOf("/api/")):(u.includes("/cnf/")?u.slice(u.indexOf("/cnf/")):u);fetch(location.origin+"${INGRESS_ENTRY}"+p,{credentials:"include"}).then(r=>r.blob().then(b=>({b,d:r.headers.get("content-disposition")||""}))).then(({b,d})=>{const m=d.match(/filename="?([^";]+)"?/i),o=URL.createObjectURL(b),a=document.createElement("a");a.href=o;a.download=n||(m?m[1]:"wg.conf");c.call(a);setTimeout(()=>URL.revokeObjectURL(o),1000);});};HTMLAnchorElement.prototype.click=function(){if(this.href&&(this.href.includes("/configuration")||this.href.includes("/cnf/"))&&!this.href.startsWith("blob:")){dl(this.href,this.download);return;}return c.apply(this,arguments);};document.addEventListener("click",e=>{const a=e.target.closest("a");if(a&&a.href&&(a.href.includes("/configuration")||a.href.includes("/cnf/"))&&!a.href.startsWith("blob:")){e.preventDefault();dl(a.href,a.download);}},true);})();</script></head>';
+            sub_filter '</head>' '<script>(()=>{const c=HTMLAnchorElement.prototype.click;const dl=(u,n)=>{const p=u.includes("/api/")?u.slice(u.indexOf("/api/")):(u.includes("/cnf/")?u.slice(u.indexOf("/cnf/")):u);fetch(location.origin+"${INGRESS_ENTRY}"+p,{credentials:"include"}).then(r=>r.blob().then(b=>({b,d:r.headers.get("content-disposition")||""}))).then(({b,d})=>{const m=d.match(/filename="?([^";]+)"?/i),o=URL.createObjectURL(b),a=document.createElement("a");a.href=o;a.download=n||(m?m[1]:"wg.conf");c.call(a);setTimeout(()=>URL.revokeObjectURL(o),1000);});};HTMLAnchorElement.prototype.click=function(){if(this.href&&(this.href.includes("/configuration")||this.href.includes("/cnf/"))&&!this.href.startsWith("blob:")){dl(this.href,this.download);return;}return c.apply(this,arguments);};document.addEventListener("click",e=>{const a=e.target.closest("a");if(a&&a.href&&(a.href.includes("/configuration")||a.href.includes("/cnf/"))&&!a.href.startsWith("blob:")){e.preventDefault();dl(a.href,a.download);}},true);${AVATAR_JS}})();</script></head>';
         }
     }
 
