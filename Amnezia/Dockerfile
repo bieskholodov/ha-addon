@@ -10,7 +10,7 @@ RUN go install "${GIT_HOST}/${GIT_ORG}/amneziawg-go@latest" && \
 RUN git clone --depth 1 "https://${GIT_HOST}/${GIT_ORG}/amneziawg-tools.git" /src/awg-tools && \
     cd /src/awg-tools/src && make && make install WITH_WGQUICK=yes PREFIX=/usr
 
-FROM ghcr.io/wg-easy/wg-easy:15.5.0
+FROM https://github.com/bieskholodov/AmneziaWG-Easy/releases/latest
 
 COPY --from=builder /usr/local/bin/amneziawg-go /usr/bin/amneziawg-go
 COPY --from=builder /usr/bin/awg /usr/bin/awg
