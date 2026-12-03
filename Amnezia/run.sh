@@ -32,7 +32,7 @@ mkdir -p "$WG_DIR"
 
 if [ "$RESET_DATA" = "true" ]; then
     echo "[WARN] Выполняется сброс старых конфигураций и базы данных..."
-    rm -rf "${WG_DIR:?}"/*
+    find "$WG_DIR" -mindepth 1 -delete 2>/dev/null || true
 fi
 
 if [ -f "$WG_DIR/wg0.conf" ]; then
@@ -59,7 +59,9 @@ if [ -n "${SUPERVISOR_TOKEN}" ]; then
 fi
 
 if [ -n "${INGRESS_ENTRY}" ]; then
-    cat > /etc/nginx/nginx.conf << EOF
+    export PATH_PREFIX="${INGRESS_ENTRY}"
+    echo "[INFO] Настроен Ingress PATH_PREFIX: ${PATH_PREFIX}"
+    cat > /etc/nginx/nginx.conf << 'EOF'
 worker_processes auto;
 error_log /dev/stderr warn;
 pid /var/run/nginx.pid;
@@ -72,7 +74,7 @@ http {
     sendfile     on;
     keepalive_timeout 65;
 
-    map \$http_upgrade \$connection_upgrade {
+    map $http_upgrade $connection_upgrade {
         default upgrade;
         ''      close;
     }
@@ -83,28 +85,12 @@ http {
             proxy_pass         http://127.0.0.1:51821;
             proxy_http_version 1.1;
             proxy_buffering    off;
-            proxy_set_header   Upgrade           \$http_upgrade;
-            proxy_set_header   Connection        \$connection_upgrade;
-            proxy_set_header   Host              \$http_host;
-            proxy_set_header   X-Real-IP         \$remote_addr;
-            proxy_set_header   X-Forwarded-For   \$proxy_add_x_forwarded_for;
-            proxy_set_header   X-Forwarded-Proto \$scheme;
-            proxy_set_header   X-Ingress-Path    ${INGRESS_ENTRY};
-            proxy_set_header   Accept-Encoding   "";
-
-            proxy_hide_header  Content-Security-Policy;
-            proxy_hide_header  X-Frame-Options;
-
-            sub_filter         'href="/' 'href="${INGRESS_ENTRY}/';
-            sub_filter         'src="/'  'src="${INGRESS_ENTRY}/';
-            sub_filter         'action="/' 'action="${INGRESS_ENTRY}/';
-            sub_filter         '"/api/' '"${INGRESS_ENTRY}/api/';
-            sub_filter         '\`/api/' '\`${INGRESS_ENTRY}/api/';
-            sub_filter         './api/' '${INGRESS_ENTRY}/api/';
-            sub_filter         '/api/' '${INGRESS_ENTRY}/api/';
-            sub_filter_types   *;
-            sub_filter_once    off;
-            proxy_redirect     / ${INGRESS_ENTRY}/;
+            proxy_set_header   Upgrade           $http_upgrade;
+            proxy_set_header   Connection        $connection_upgrade;
+            proxy_set_header   Host              $http_host;
+            proxy_set_header   X-Real-IP         $remote_addr;
+            proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+            proxy_set_header   X-Forwarded-Proto $scheme;
         }
     }
 }
