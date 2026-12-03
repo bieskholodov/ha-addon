@@ -1,7 +1,9 @@
 FROM golang:1.23-alpine AS builder
 RUN apk add --no-cache git make gcc musl-dev linux-headers
-RUN git clone --depth 1 https://github.com /src/awg-go && \
-    cd /src/awg-go && make && cp amneziawg-go /usr/local/bin/
+
+RUN go install ://github.com && \
+    cp /go/bin/amneziawg-go /usr/local/bin/amneziawg-go
+
 RUN git clone --depth 1 https://github.com /src/awg-tools && \
     cd /src/awg-tools/src && make && make install
 
