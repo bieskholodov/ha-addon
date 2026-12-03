@@ -1,4 +1,4 @@
-FROM ghcr.io/wg-easy/wg-easy:latest
+FROM ghcr.io/wg-easy/wg-easy:15
 
 
 RUN apk add --no-cache jq iptables ip6tables bash curl iproute2 nginx ethtool && \
