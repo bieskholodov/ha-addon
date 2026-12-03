@@ -1,8 +1,8 @@
 # Home Assistant Add-on: AmneziaWG Easy
 
-A VPN server supporting the **AmneziaWG** protocol (traffic obfuscation for DPI circumvention) with a clean web interface for managing clients and generating QR codes.
+A VPN server supporting the **AmneziaWG (v2.0 / v3.1)** protocol — advanced traffic obfuscation for Deep Packet Inspection (DPI) circumvention — paired with a modern web interface (`wg-easy v15.5.0`) for managing clients, monitoring traffic, and generating QR codes.
 
-This add-on runs in userspace mode (`amneziawg-go`), meaning it does not require compiling or installing custom kernel modules on Home Assistant OS.
+This add-on builds and runs the official `amneziawg-go` userspace engine alongside `amneziawg-tools` (`awg`), meaning it works out of the box on modern Home Assistant OS kernels (6.18+ with `nftables`) without compiling custom host kernel modules.
 
 ---
 
@@ -11,48 +11,65 @@ This add-on runs in userspace mode (`amneziawg-go`), meaning it does not require
 1. Open the **Configuration** tab and fill in the required options (detailed below).
 2. Click **Save**.
 3. Go to the **Info** tab and click **Start**.
-4. Click **Open Web UI** (or navigate to `http://<YOUR_HA_IP>:51821`).
+4. Click **Open Web UI** (accessible directly inside Home Assistant via **Ingress** or via `http://<YOUR_HA_IP>:51821`).
+5. Log in using username **`admin`** and the password you set in the configuration tab.
 
 ---
 
 ## 🔧 Configuration Options
 
 ### `wg_host` (Required)
-The public static IP address of your router or your domain name (DDNS) that clients will use to connect to the server from the internet.
-*Example:* `://example.com` or `203.0.113.45`
+The public static IP address of your router or your DDNS domain name that clients will use to connect from the internet.
+*Example:* `vpn.example.com` or `203.0.113.45`
 
-### `password_hash` (Optional)
-A bcrypt password hash to protect the web interface.
-* If left empty, the web UI will be accessible without a password (in this case, **do not** forward port `51821` to the internet).
-* You can generate a hash on any machine with Docker installed using the following command:
-  ```bash
-  docker run --rm ghcr.io/wg-easy/wg-easy wgpw 'YOUR_PASSWORD'
-  ```
+### `password` (Optional, Recommended)
+Plain-text password used to automatically create the initial `admin` account on first startup (masked in the Home Assistant UI).
+* If left empty on the first launch, the web interface will present an interactive setup wizard in your browser to create your admin username and password.
+
+### `wg_port`
+The UDP port on which the AmneziaWG server listens for incoming VPN connections.
+*Default:* `51820`
 
 ### `wg_default_dns`
-The DNS server that will be automatically assigned to newly created client configurations.
+The DNS server(s) automatically assigned to newly created client configurations.
 *Default:* `1.1.1.1`
 
 ### `wg_default_address`
-The subnet used to assign internal VPN IP addresses to connected clients.
+The virtual IPv4 subnet used to assign internal VPN addresses to connected clients.
 *Default:* `10.8.0.x`
+
+### `wg_allowed_ips`
+Default `AllowedIPs` routing rule placed into client configurations (`0.0.0.0/0` routes all traffic through the VPN; change to your local subnet for split-tunneling).
+*Default:* `0.0.0.0/0`
+
+### `reset_data`
+When set to `true`, wipes all existing keys, client profiles, and the SQLite database on startup to re-initialize the server from scratch. **Set back to `false` after resetting.**
+*Default:* `false`
+
+---
+
+## 🛡️ AmneziaWG Obfuscation Parameters
+
+On first startup, the server automatically generates unique cryptographic keys and random **AmneziaWG 2.0** obfuscation parameters (`Jc`, `Jmin`, `Jmax`, `S1–S4`, and dynamic header ranges `H1–H4`).
+
+You can view or fine-tune these values—as well as configure custom protocol mimicry signatures (`I1–I5` such as QUIC/DNS headers)—directly inside the Web UI under **Admin → Settings → WireGuard / AmneziaWG**.
 
 ---
 
 ## 🌐 Network Setup (Port Forwarding)
 
-To allow external devices to connect to your VPN, configure Port Forwarding on your router:
+To allow external devices to connect to your VPN server, configure Port Forwarding on your router:
 
 | External Port | Internal Port | Protocol | Purpose |
 | :--- | :--- | :--- | :--- |
-| `51820` | `51820` | **UDP** | Required. AmneziaWG VPN tunnel traffic |
-| `51821` | `51821` | **TCP** | *Not recommended to expose.* Web management UI |
+| `51820` | `51820` | **UDP** | **Required.** AmneziaWG VPN tunnel traffic |
+| `51821` | `51821` | **TCP** | *Optional (Not recommended to expose).* Direct Web UI access outside Ingress |
 
 ---
 
 ## 💾 Data Persistence & Backups
 
-All cryptographic keys, obfuscation parameters (`Jc`, `Jmin`, `Jmax`, `S1`, `S2`, `H1-H4`), and client profiles are stored in the persistent add-on configuration directory:
-`/addon_configs/local_amnezia_wg_easy/awg-data`
+All server keys, obfuscation settings, client profiles, and the SQLite database (`wg-easy.db`) are stored in the persistent add-on configuration directory:
+`/addon_configs/2c5df461_amnezia_wg_easy` (mapped to `/etc/wireguard` inside the container).
 
 This directory is automatically included in standard Home Assistant backups.
