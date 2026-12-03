@@ -100,8 +100,10 @@ http {
             proxy_read_timeout  3600;
             proxy_send_timeout  3600;
 
-            sub_filter_types text/html;
-            sub_filter_once  on;
+            sub_filter_types text/html application/javascript text/javascript;
+            sub_filter_once  off;
+            sub_filter 'd=404' 'd=robohash';
+            sub_filter 'd=mp' 'd=robohash';
             sub_filter '</head>' '<script>(()=>{const c=HTMLAnchorElement.prototype.click;const dl=(u,n)=>{const p=u.includes("/api/")?u.slice(u.indexOf("/api/")):(u.includes("/cnf/")?u.slice(u.indexOf("/cnf/")):u);fetch(location.origin+"${INGRESS_ENTRY}"+p,{credentials:"include"}).then(r=>r.blob().then(b=>({b,d:r.headers.get("content-disposition")||""}))).then(({b,d})=>{const m=d.match(/filename="?([^";]+)"?/i),o=URL.createObjectURL(b),a=document.createElement("a");a.href=o;a.download=n||(m?m[1]:"wg.conf");c.call(a);setTimeout(()=>URL.revokeObjectURL(o),1000);});};HTMLAnchorElement.prototype.click=function(){if(this.href&&(this.href.includes("/configuration")||this.href.includes("/cnf/"))&&!this.href.startsWith("blob:")){dl(this.href,this.download);return;}return c.apply(this,arguments);};document.addEventListener("click",e=>{const a=e.target.closest("a");if(a&&a.href&&(a.href.includes("/configuration")||a.href.includes("/cnf/"))&&!a.href.startsWith("blob:")){e.preventDefault();dl(a.href,a.download);}},true);})();</script></head>';
         }
     }
@@ -124,7 +126,9 @@ http {
             proxy_send_timeout  3600;
             proxy_set_header   Accept-Encoding   "";
             sub_filter         '${INGRESS_ENTRY}/' '/';
-            sub_filter_types   application/javascript text/javascript application/json text/css;
+            sub_filter         'd=404' 'd=robohash';
+            sub_filter         'd=mp' 'd=robohash';
+            sub_filter_types   application/javascript text/javascript application/json text/css text/html;
             sub_filter_once    off;
             proxy_redirect     ${INGRESS_ENTRY}/ /;
         }
@@ -162,8 +166,14 @@ http {
             proxy_set_header   X-Real-IP         $remote_addr;
             proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
             proxy_set_header   X-Forwarded-Proto $scheme;
+            proxy_set_header   Accept-Encoding   "";
             proxy_read_timeout  3600;
             proxy_send_timeout  3600;
+
+            sub_filter_types text/html application/javascript text/javascript;
+            sub_filter_once  off;
+            sub_filter 'd=404' 'd=robohash';
+            sub_filter 'd=mp' 'd=robohash';
         }
     }
 
@@ -179,8 +189,14 @@ http {
             proxy_set_header   X-Real-IP         $remote_addr;
             proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
             proxy_set_header   X-Forwarded-Proto $scheme;
+            proxy_set_header   Accept-Encoding   "";
             proxy_read_timeout  3600;
             proxy_send_timeout  3600;
+
+            sub_filter_types text/html application/javascript text/javascript;
+            sub_filter_once  off;
+            sub_filter 'd=404' 'd=robohash';
+            sub_filter 'd=mp' 'd=robohash';
         }
     }
 }
@@ -195,9 +211,6 @@ export WG_DEVICE="$DEFAULT_IFACE"
 export EXPERIMENTAL_AWG="true"
 export OVERRIDE_AUTO_AWG="awg"
 export UI_SHOW_UPDATE="false"
-export INIT_DICEBEAR_TYPE="bottts"
-export INIT_USE_GRAVATAR="true"
-
 
 if [ ! -f "$WG_DIR/wg-easy.db" ] && [ -n "$PASSWORD" ]; then
     export INIT_ENABLED="true"
