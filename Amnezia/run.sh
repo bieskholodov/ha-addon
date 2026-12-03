@@ -79,7 +79,6 @@ fi
 if [ -n "${INGRESS_ENTRY}" ]; then
     export NUXT_APP_BASE_URL="${INGRESS_ENTRY}/"
 
-    # Отдельный JS-файл для исправления скачивания конфигов и путей QR-кодов внутри Ingress
     cat > /etc/nginx/ingress-fix.js << 'EOFJS'
 (() => {
   const mBase = window.location.pathname.match(/^(\/api\/hassio_ingress\/[^\/]+)/);
@@ -173,7 +172,6 @@ http {
         ''      close;
     }
 
-    # Прокси для Home Assistant Ingress
     server {
         listen 8099 default_server;
 
@@ -203,7 +201,6 @@ http {
         }
     }
 
-    # Прямой доступ по порту 51821
     server {
         listen 51821 default_server;
 
@@ -282,3 +279,13 @@ http {
             proxy_set_header   X-Real-IP         $remote_addr;
             proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
             proxy_set_header   X-Forwarded-Proto $scheme;
+            proxy_read_timeout 3600;
+            proxy_send_timeout 3600;
+        }
+    }
+}
+EOF
+fi
+
+# ==========================================
+# 6. Переменные окружения и запуск панели
