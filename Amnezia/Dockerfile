@@ -1,7 +1,18 @@
-FROM ghcr.io/wg-easy/wg-easy:15
+FROM golang:1.23-alpine AS builder
+RUN apk add --no-cache git make gcc musl-dev linux-headers
+RUN git clone --depth 1 https://github.com /src/awg-go && \
+    cd /src/awg-go && make && cp amneziawg-go /usr/local/bin/
+RUN git clone --depth 1 https://github.com /src/awg-tools && \
+    cd /src/awg-tools/src && make && make install
 
+FROM ghcr.io/wg-easy/wg-easy:15.5.0
+
+COPY --from=builder /usr/local/bin/amneziawg-go /usr/bin/amneziawg-go
+COPY --from=builder /usr/bin/awg /usr/bin/awg
+COPY --from=builder /usr/bin/awg-quick /usr/bin/awg-quick
 
 RUN apk add --no-cache jq iptables ip6tables bash curl iproute2 nginx ethtool && \
+    mkdir -p /run/nginx && \
     NFT_BIN=$(command -v xtables-nft-multi || echo "/sbin/xtables-nft-multi") && \
     for cmd in iptables iptables-save iptables-restore ip6tables ip6tables-save ip6tables-restore; do \
         ln -sf "$NFT_BIN" "/sbin/${cmd}"; \
