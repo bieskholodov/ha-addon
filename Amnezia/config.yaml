@@ -1,5 +1,5 @@
 name: "AmneziaWG Easy"
-version: "4.8.0"
+version: "4.8.1"
 slug: "amnezia_wg_easy"
 description: "AmneziaWG + UI in one: VPN server with DPI traffic obfuscation, QR codes, and web management"
 url: "https://github.com/bieskholodov/ha-addon/"
@@ -43,7 +43,7 @@ schema:
   wg_host: str?
   password: password?
   wg_port: port
-  lang: list(ru|en|ro|uk|be|de|fr|es|it|pt|pl|tr|zh|no|ca|ko|vi|nl|is|th|hi)
+  lang: list(en|ru|ro|uk|be|de|fr|es|it|pt|pl|tr|zh|no|ca|ko|vi|nl|is|th|hi)
   wg_default_dns: str
   wg_default_address: str
   wg_allowed_ips: str
