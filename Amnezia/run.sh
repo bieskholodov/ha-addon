@@ -162,6 +162,7 @@ export WG_DEVICE="eth0"
 export UI_SHOW_UPDATE="false"
 export WG_PERSISTENT_KEEPALIVE="25"  
 export USE_GRAVATAR=true
+export DICEBEAR_TYPE=bottts
 
 # Параметры обфускации AmneziaWG
 export JC="4"
