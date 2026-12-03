@@ -1,190 +1,31 @@
-#!/bin/sh
-set -e
+FROM golang:1.23-alpine AS builder
+RUN apk add --no-cache git make gcc musl-dev linux-headers
 
-NFT_BIN=$(command -v xtables-nft-multi || echo "/sbin/xtables-nft-multi")
-for cmd in iptables iptables-save iptables-restore ip6tables ip6tables-save ip6tables-restore; do
-    ln -sf "$NFT_BIN" "/sbin/${cmd}"
-    ln -sf "$NFT_BIN" "/usr/sbin/${cmd}"
-done
+ENV GIT_HOST="github.com"
+ENV GIT_ORG="amnezia-vpn"
 
-CONFIG_PATH=/data/options.json
+RUN go install "${GIT_HOST}/${GIT_ORG}/amneziawg-go@latest" && \
+    cp /go/bin/amneziawg-go /usr/local/bin/amneziawg-go
 
-WG_HOST=$(jq -r '.wg_host // empty' "$CONFIG_PATH")
-PASSWORD=$(jq -r '.password // empty' "$CONFIG_PATH")
-WG_PORT=$(jq -r '.wg_port // 51820' "$CONFIG_PATH")
-LANG_UI=$(jq -r '.lang // "ru"' "$CONFIG_PATH")
-WG_DEFAULT_DNS=$(jq -r '.wg_default_dns // "1.1.1.1"' "$CONFIG_PATH")
-WG_DEFAULT_ADDRESS=$(jq -r '.wg_default_address // "10.8.0.x"' "$CONFIG_PATH")
-WG_ALLOWED_IPS=$(jq -r '.wg_allowed_ips // "0.0.0.0/0"' "$CONFIG_PATH")
-RESET_DATA=$(jq -r '.reset_data // false' "$CONFIG_PATH")
+RUN git clone --depth 1 "https://${GIT_HOST}/${GIT_ORG}/amneziawg-tools.git" /src/awg-tools && \
+    cd /src/awg-tools/src && make && make install
 
-if [ -z "$WG_HOST" ]; then
-    echo "[ERROR] Параметр wg_host не задан в настройках аддона!"
-    exit 1
-fi
+FROM ghcr.io/wg-easy/wg-easy:15.5.0
 
-DEFAULT_IFACE=$(ip route show default 2>/dev/null | awk '/default/ {print $5; exit}')
-[ -z "$DEFAULT_IFACE" ] && DEFAULT_IFACE="eth0"
-echo "[INFO] Используется сетевой интерфейс: $DEFAULT_IFACE"
+COPY --from=builder /usr/local/bin/amneziawg-go /usr/bin/amneziawg-go
+COPY --from=builder /usr/bin/awg /usr/bin/awg
+COPY --from=builder /usr/bin/awg-quick /usr/bin/awg-quick
 
-WG_DIR="/data/wireguard"
-mkdir -p "$WG_DIR" /etc/wireguard
+RUN apk add --no-cache jq iptables ip6tables bash curl iproute2 nginx ethtool && \
+    mkdir -p /run/nginx && \
+    NFT_BIN=$(command -v xtables-nft-multi || echo "/sbin/xtables-nft-multi") && \
+    for cmd in iptables iptables-save iptables-restore ip6tables ip6tables-save ip6tables-restore; do \
+        ln -sf "$NFT_BIN" "/sbin/${cmd}"; \
+        ln -sf "$NFT_BIN" "/usr/sbin/${cmd}"; \
+    done
 
-if [ "$RESET_DATA" = "true" ]; then
-    echo "[WARN] Выполняется сброс старых конфигураций и базы данных..."
-    rm -rf "${WG_DIR:?}"/*
-    rm -rf /etc/wireguard/*
-fi
+COPY run.sh /run.sh
+RUN sed -i 's/\r$//' /run.sh && chmod a+x /run.sh
 
-# Симлинк на случай, если внутренние скрипты обращаются напрямую к /etc/wireguard
-if [ ! -L /etc/wireguard ]; then
-    rm -rf /etc/wireguard
-    ln -s "$WG_DIR" /etc/wireguard
-fi
-
-if [ -f "$WG_DIR/wg0.conf" ]; then
-    sed -i "s/-o enp2s0/-o ${DEFAULT_IFACE}/g; s/-o eth0/-o ${DEFAULT_IFACE}/g" "$WG_DIR/wg0.conf"
-fi
-
-ethtool -K "$DEFAULT_IFACE" tx off rx off >/dev/null 2>&1 || true
-
-WG_SUBNET=$(echo "$WG_DEFAULT_ADDRESS" | sed 's/\.x$/\.0\/24/')
-
-iptables -C FORWARD -i wg0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -i wg0 -j ACCEPT
-iptables -C FORWARD -o wg0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -o wg0 -j ACCEPT
-iptables -t nat -C POSTROUTING -s "$WG_SUBNET" -o "$DEFAULT_IFACE" -j MASQUERADE 2>/dev/null || \
-iptables -t nat -A POSTROUTING -s "$WG_SUBNET" -o "$DEFAULT_IFACE" -j MASQUERADE
-
-mkdir -p /run/nginx /etc/nginx/http.d
-
-INGRESS_ENTRY=""
-if [ -n "${SUPERVISOR_TOKEN}" ]; then
-    INGRESS_ENTRY=$(wget -qO- \
-        --header="Authorization: Bearer ${SUPERVISOR_TOKEN}" \
-        http://supervisor/addons/self/info 2>/dev/null | \
-        jq --raw-output '.data.ingress_entry // empty')
-fi
-
-if [ -n "${INGRESS_ENTRY}" ]; then
-    cat > /etc/nginx/nginx.conf << EOF
-worker_processes auto;
-error_log /dev/stderr warn;
-pid /var/run/nginx.pid;
-
-events { worker_connections 1024; }
-
-http {
-    include      /etc/nginx/mime.types;
-    default_type application/octet-stream;
-    sendfile     on;
-    keepalive_timeout 65;
-
-    map \$http_upgrade \$connection_upgrade {
-        default upgrade;
-        ''      close;
-    }
-
-    server {
-        listen 8099 default_server;
-        location / {
-            proxy_pass         http://127.0.0.1:51821;
-            proxy_http_version 1.1;
-            proxy_buffering    off;
-            proxy_set_header   Upgrade           \$http_upgrade;
-            proxy_set_header   Connection        \$connection_upgrade;
-            proxy_set_header   Host              \$http_host;
-            proxy_set_header   X-Real-IP         \$remote_addr;
-            proxy_set_header   X-Forwarded-For   \$proxy_add_x_forwarded_for;
-            proxy_set_header   X-Forwarded-Proto \$scheme;
-            proxy_set_header   X-Ingress-Path    ${INGRESS_ENTRY};
-            proxy_set_header   Accept-Encoding   "";
-
-            proxy_hide_header  Content-Security-Policy;
-            proxy_hide_header  X-Frame-Options;
-
-            sub_filter         'href="/' 'href="${INGRESS_ENTRY}/';
-            sub_filter         'src="/'  'src="${INGRESS_ENTRY}/';
-            sub_filter         'action="/' 'action="${INGRESS_ENTRY}/';
-            sub_filter         '"/api/' '"${INGRESS_ENTRY}/api/';
-            sub_filter         '\`/api/' '\`${INGRESS_ENTRY}/api/';
-            sub_filter         './api/' '${INGRESS_ENTRY}/api/';
-            sub_filter         '/api/' '${INGRESS_ENTRY}/api/';
-            sub_filter_types   *;
-            sub_filter_once    off;
-            proxy_redirect     / ${INGRESS_ENTRY}/;
-        }
-    }
-}
-EOF
-else
-    cat > /etc/nginx/nginx.conf << 'EOF'
-worker_processes auto;
-error_log /dev/stderr warn;
-pid /var/run/nginx.pid;
-
-events { worker_connections 1024; }
-
-http {
-    include      /etc/nginx/mime.types;
-    default_type application/octet-stream;
-    sendfile     on;
-    keepalive_timeout 65;
-
-    map $http_upgrade $connection_upgrade {
-        default upgrade;
-        ''      close;
-    }
-
-    server {
-        listen 8099 default_server;
-        location / {
-            proxy_pass         http://127.0.0.1:51821;
-            proxy_http_version 1.1;
-            proxy_buffering    off;
-            proxy_set_header   Upgrade           $http_upgrade;
-            proxy_set_header   Connection        $connection_upgrade;
-            proxy_set_header   Host              $host;
-            proxy_set_header   X-Real-IP         $remote_addr;
-            proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
-            proxy_set_header   X-Forwarded-Proto $scheme;
-        }
-    }
-}
-EOF
-fi
-
-# Базовые настройки сервера wg-easy v15.5.0
-export PORT="51821"
-export HOST="0.0.0.0"
-export INSECURE="true"
-export WG_PATH="$WG_DIR"
-export WG_DEVICE="$DEFAULT_IFACE"
-export EXPERIMENTAL_AWG="true"
-export OVERRIDE_AUTO_AWG="awg"
-export UI_SHOW_UPDATE="false"
-
-# Автоматическая инициализация при первом запуске (если база еще не создана)
-if [ ! -f "$WG_DIR/wg-easy.db" ] && [ -n "$PASSWORD" ]; then
-    export INIT_ENABLED="true"
-    export INIT_USERNAME="admin"
-    export INIT_PASSWORD="$PASSWORD"
-    export INIT_HOST="$WG_HOST"
-    export INIT_PORT="$WG_PORT"
-    export INIT_DNS="$WG_DEFAULT_DNS"
-    export INIT_IPV4_CIDR="$WG_SUBNET"
-    export INIT_ALLOWED_IPS="$WG_ALLOWED_IPS"
-fi
-unset PASSWORD
-
-if nginx -t; then
-    nginx
-else
-    echo "[WARN] Ошибка конфигурации Nginx, веб-интерфейс будет доступен только напрямую по порту 51821"
-fi
-
-cd /app
-if [ -f /app/server/index.mjs ]; then
-    exec node /app/server/index.mjs
-else
-    exec node server.js
-fi
+ENTRYPOINT []
+CMD [ "/bin/sh", "/run.sh" ]
