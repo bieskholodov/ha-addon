@@ -102,7 +102,7 @@ http {
 
             sub_filter_types text/html;
             sub_filter_once  on;
-            sub_filter '</head>' '<script>document.addEventListener("click",e=>{const a=e.target.closest("a");if(a&&a.getAttribute("href")?.includes("/configuration")){e.preventDefault();e.stopImmediatePropagation();const u=a.getAttribute("href");fetch(u,{credentials:"include"}).then(r=>{const m=(r.headers.get("content-disposition")||"").match(/filename="?([^";]+)"?/i);return r.blob().then(b=>({b,n:a.getAttribute("download")||(m?m[1]:"client.conf")}));}).then(({b,n})=>{const l=document.createElement("a");l.href=URL.createObjectURL(b);l.download=n;l.click();});}},true);</script></head>';
+            sub_filter '</head>' '<script>(()=>{const c=HTMLAnchorElement.prototype.click;const dl=(u,n)=>{const p=u.includes("/api/")?u.slice(u.indexOf("/api/")):(u.includes("/cnf/")?u.slice(u.indexOf("/cnf/")):u);fetch(location.origin+"${INGRESS_ENTRY}"+p,{credentials:"include"}).then(r=>r.blob().then(b=>({b,d:r.headers.get("content-disposition")||""}))).then(({b,d})=>{const m=d.match(/filename="?([^";]+)"?/i),o=URL.createObjectURL(b),a=document.createElement("a");a.href=o;a.download=n||(m?m[1]:"wg.conf");c.call(a);setTimeout(()=>URL.revokeObjectURL(o),1000);});};HTMLAnchorElement.prototype.click=function(){if(this.href&&(this.href.includes("/configuration")||this.href.includes("/cnf/"))&&!this.href.startsWith("blob:")){dl(this.href,this.download);return;}return c.apply(this,arguments);};document.addEventListener("click",e=>{const a=e.target.closest("a");if(a&&a.href&&(a.href.includes("/configuration")||a.href.includes("/cnf/"))&&!a.href.startsWith("blob:")){e.preventDefault();dl(a.href,a.download);}},true);})();</script></head>';
         }
     }
 
