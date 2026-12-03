@@ -12,6 +12,7 @@ CONFIG_PATH=/data/options.json
 WG_HOST=$(jq -r '.wg_host // empty' "$CONFIG_PATH")
 PASSWORD=$(jq -r '.password // empty' "$CONFIG_PATH")
 WG_PORT=$(jq -r '.wg_port // 51820' "$CONFIG_PATH")
+LANG_UI=$(jq -r '.lang // "ru"' "$CONFIG_PATH")
 WG_DEFAULT_DNS=$(jq -r '.wg_default_dns // "1.1.1.1"' "$CONFIG_PATH")
 WG_DEFAULT_ADDRESS=$(jq -r '.wg_default_address // "10.8.0.x"' "$CONFIG_PATH")
 WG_ALLOWED_IPS=$(jq -r '.wg_allowed_ips // "0.0.0.0/0"' "$CONFIG_PATH")
@@ -26,18 +27,12 @@ DEFAULT_IFACE=$(ip route show default 2>/dev/null | awk '/default/ {print $5; ex
 [ -z "$DEFAULT_IFACE" ] && DEFAULT_IFACE="eth0"
 echo "[INFO] Используется сетевой интерфейс: $DEFAULT_IFACE"
 
-WG_DIR="/data/wireguard"
-mkdir -p "$WG_DIR" /etc/wireguard
+WG_DIR="/etc/wireguard"
+mkdir -p "$WG_DIR"
 
 if [ "$RESET_DATA" = "true" ]; then
     echo "[WARN] Выполняется сброс старых конфигураций и базы данных..."
     rm -rf "${WG_DIR:?}"/*
-    rm -rf /etc/wireguard/*
-fi
-
-if [ ! -L /etc/wireguard ]; then
-    rm -rf /etc/wireguard
-    ln -s "$WG_DIR" /etc/wireguard
 fi
 
 if [ -f "$WG_DIR/wg0.conf" ]; then
