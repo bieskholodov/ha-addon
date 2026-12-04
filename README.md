@@ -5,6 +5,7 @@ Custom add-ons for Home Assistant OS.
 ## Add-ons
 
 - **[AmneziaWG Easy](./Amnezia)** — VPN server with AmneziaWG traffic obfuscation, client configuration, QR codes, and a web interface.
+- **[IDC IPTV Editor](./IDC-IPTV-Editor)** — local M3U channel editor for names, descriptions, groups, logos, sorting, and hiding channels. It never modifies the source playlist.
 - **[Webmin](./webmin)** — web-based system administration and file management.
 - **[XFCE](./XFCE)** — Linux desktop accessible through a web browser.
 
