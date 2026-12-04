@@ -1,6 +1,6 @@
 # Home Assistant Add-on: AmneziaWG Easy
 
-A self-hosted VPN server supporting the **AmneziaWG (v2.0 / v3.1)** protocol — advanced traffic obfuscation for Deep Packet Inspection (DPI) circumvention — built on top of the official **`ghcr.io/wg-easy/wg-easy:15.5.0`** image and compiled with **`amneziawg-go`** and **`amneziawg-tools`** (`awg`).
+A self-hosted VPN server supporting the **AmneziaWG (v2.0 / v3.1)** protocol — advanced traffic obfuscation for Deep Packet Inspection (DPI) circumvention — built on top of the project image **`ghcr.io/bieskholodov/amneziawg-easy:sha-fd60ffa4fd62e540b662875f27e96963d60eba1c`** and compiled with **`amneziawg-go`** and **`amneziawg-tools`** (`awg`).
 
 Because it runs in userspace mode (`amneziawg-go`), it works out of the box on modern Home Assistant OS kernels (6.18+ with `nftables`) without compiling custom host kernel modules.
 
@@ -20,7 +20,7 @@ Because it runs in userspace mode (`amneziawg-go`), it works out of the box on m
 
 ### `wg_host` (Required)
 The public static IP address of your router or your DDNS domain name that clients will use to connect from the internet.
-*Example:* `://example.com` or `203.0.113.45`
+*Example:* `vpn.example.com` or `203.0.113.45`
 
 ### `password` (Optional, Recommended)
 Plain-text password used to automatically create the initial `admin` account on first startup (masked in the Home Assistant UI).
@@ -43,12 +43,12 @@ Default `AllowedIPs` routing rule placed into client configurations (`0.0.0.0/0`
 *Default:* `0.0.0.0/0`
 
 ### `reset_data`
-When set to `true`, wipes all existing keys, client profiles, and the SQLite database on startup to re-initialize the server from scratch. **Set back to `false` after resetting.**
+When set to `true`, performs a one-time wipe of existing keys, client profiles, and the SQLite database. A persistent marker prevents repeated deletion on every restart; set it back to `false` after the reset so you can trigger a future reset intentionally. This operation is destructive.
 *Default:* `false`
 
 ---
 
-## 🛡️ AmneziaWG Obfuscation Parameters
+Changing `wg_host`, `wg_port`, DNS, or allowed IP settings after the database has been initialized does not overwrite the application database automatically. Review **Admin → Settings** in the Web UI when changing these values; existing client profiles may need to be regenerated.\n\n## 🛡️ AmneziaWG Obfuscation Parameters
 
 On first startup, the server automatically generates unique cryptographic keys and random **AmneziaWG 2.0** obfuscation parameters (`Jc`, `Jmin`, `Jmax`, `S1–S4`, and dynamic header ranges `H1–H4`).
 
@@ -79,5 +79,5 @@ This directory is automatically included in standard Home Assistant backups.
 ## 👤 Credits & Upstream Sources
 
 * **Add-on Maintainer:** [bieskholodov](https://github.com)
-* **Base Image:** `ghcr.io/wg-easy/wg-easy:15.5.0` ([wg-easy/wg-easy](https://github.com/wg-easy/wg-easy))
+* **Base Image:** `ghcr.io/bieskholodov/amneziawg-easy:sha-fd60ffa4fd62e540b662875f27e96963d60eba1c` ([AmneziaWG-Easy](https://github.com/bieskholodov/AmneziaWG-Easy))
 * **AmneziaWG Userspace & Tools:** [amnezia-vpn/amneziawg-go](https://github.com) & [amnezia-vpn/amneziawg-tools](https://github.com)
