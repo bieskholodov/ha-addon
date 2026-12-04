@@ -49,7 +49,7 @@ input{min-width:120px;width:100%}button{cursor:pointer;background:#263449}button
 </style></head><body>
 <header><h1>IDC IPTV Editor</h1><div class="muted">Сессия IDC поддерживается автоматически · исходный M3U не изменяется</div></header>
 <main><div class="toolbar"><input id="search" placeholder="Поиск по названию, группе, описанию…"><button id="reload">Перечитать исходный файл</button><button class="primary" id="save">Сохранить готовый M3U</button></div>
-<div id="status">Загрузка каналов…</div><div class="tablewrap"><table><thead><tr><th>№</th><th>Логотип</th><th>Название</th><th>Описание</th><th>Группа</th><th>tvg-id</th><th>Скрыть</th><th>Порядок</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div id="status">Загрузка каналов…</div><div class="tablewrap"><table><thead><tr><th>№</th><th>Логотип</th><th>Название</th><th>Описание</th><th>Группа</th><th>tvg-id</th><th>Скрыть</th><th>Удалить</th><th>Порядок</th></tr></thead><tbody id="rows"></tbody></table></div>
 <p class="muted">Правки сохраняются отдельно. Скрытые каналы не попадут в итоговый M3U. Перетаскивание не требуется — используйте стрелки порядка.</p></main>
 <script>
 let channels=[]; let sourceInfo={};
@@ -67,6 +67,7 @@ function render(){
   tr.innerHTML='<td class="num">'+(i+1)+'</td><td class="logo">'+(c.logo?'<img loading="lazy" src="'+esc(c.logo)+'" onerror="this.style.visibility=\'hidden\'">':'')+'</td>'+
    '<td>'+field(c,'title','title')+'</td><td>'+field(c,'description','desc')+'</td><td>'+field(c,'group','group')+'</td><td>'+field(c,'tvg_id')+'</td>'+
    '<td class="check"><input type="checkbox" data-id="'+c.id+'" data-key="hidden" '+(c.hidden?'checked':'')+' aria-label="Скрыть канал"></td>'+
+   '<td class="check"><input type="checkbox" data-id="'+c.id+'" data-key="deleted" '+(c.deleted?'checked':'')+' aria-label="Удалить канал из выходного плейлиста"></td>'+
    '<td class="actions"><button data-move="-1" data-id="'+c.id+'" title="Выше">↑</button><button data-move="1" data-id="'+c.id+'" title="Ниже">↓</button></td>';
   tbody.appendChild(tr);
  });
@@ -77,7 +78,7 @@ function collect(){
   c[el.dataset.key]=el.type==='checkbox'?el.checked:el.value;
  });
 }
-document.getElementById('rows').addEventListener('change',e=>{collect();if(e.target.dataset.key==='hidden')render()});
+document.getElementById('rows').addEventListener('change',e=>{collect();if(e.target.dataset.key==='hidden'||e.target.dataset.key==='deleted')render()});
 document.getElementById('rows').addEventListener('input',e=>{if(e.target.dataset.key){const c=channels.find(x=>x.id===e.target.dataset.id);if(c)c[e.target.dataset.key]=e.target.value}});
 document.getElementById('rows').addEventListener('click',e=>{
  const b=e.target.closest('[data-move]');if(!b)return;collect();
@@ -304,7 +305,7 @@ def parse_playlist(path: Path) -> tuple[list[str], list[dict]]:
         entries.append({
             "id": identity, "title": title, "description": parse_attr(extinf, "description"),
             "group": parse_attr(extinf, "group-title"), "logo": parse_attr(extinf, "tvg-logo"),
-            "tvg_id": tvg_id, "hidden": False, "url": url, "block": block,
+            "tvg_id": tvg_id, "hidden": False, "deleted": False, "url": url, "block": block,
             "url_index": url_index,
         })
     return header, entries
@@ -315,7 +316,7 @@ def load_channels() -> tuple[list[str], list[dict], Path, Path]:
     edits = read_edits()
     for channel in entries:
         saved = edits.get(channel["id"], {})
-        for key in ("title", "description", "group", "logo", "tvg_id", "hidden"):
+        for key in ("title", "description", "group", "logo", "tvg_id", "hidden", "deleted"):
             if key in saved:
                 channel[key] = saved[key]
     saved_order = edits.get("__order__", [])
@@ -325,7 +326,7 @@ def load_channels() -> tuple[list[str], list[dict], Path, Path]:
     return header, entries, source, output
 
 def export_playlist(header: list[str], channels: list[dict], output: Path, domain: str | None = None, token: str | None = None) -> tuple[int, int]:
-    visible = [c for c in channels if not c.get("hidden")]
+    visible = [c for c in channels if not c.get("hidden") and not c.get("deleted")]
     lines = list(header) or ["#EXTM3U"]
     for c in visible:
         block = list(c["block"])
@@ -368,7 +369,7 @@ class Handler(BaseHTTPRequestHandler):
         if path.endswith("/api/channels") or path == "/api/channels":
             try:
                 header, channels, source, output = load_channels()
-                public = [{k: c[k] for k in ("id", "title", "description", "group", "logo", "tvg_id", "hidden")} for c in channels]
+                public = [{k: c[k] for k in ("id", "title", "description", "group", "logo", "tvg_id", "hidden", "deleted")} for c in channels]
                 with SESSION_LOCK:
                     session_status = SESSION["status"]
                 return self.send_json(200, {"channels": public, "source": str(source), "output": str(output), "session": session_status})
@@ -427,6 +428,7 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError("Некорректное значение поля " + key)
                     edit[key] = value
                 edit["hidden"] = bool(item.get("hidden", False))
+                edit["deleted"] = bool(item.get("deleted", False))
                 edits[cid] = edit
             EDITS_FILE.parent.mkdir(parents=True, exist_ok=True)
             EDITS_FILE.write_text(json.dumps(edits, ensure_ascii=False, indent=2), encoding="utf-8")
