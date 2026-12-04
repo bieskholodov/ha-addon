@@ -226,6 +226,20 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(400, {"error": str(err)})
         if path.endswith("/api/health") or path == "/api/health":
             return self.send_json(200, {"ok": True})
+        if path.endswith("/playlist.m3u"):
+            try:
+                _, output = paths()
+                raw = output.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "audio/x-mpegurl; charset=utf-8")
+                self.send_header("Content-Disposition", 'inline; filename="idc_custom.m3u"')
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(raw)
+            except Exception as err:
+                return self.send_json(404, {"error": str(err)})
+            return
         if path in ("", "/") or path.endswith("/"):
             raw = INDEX_HTML.encode("utf-8")
             self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8")
