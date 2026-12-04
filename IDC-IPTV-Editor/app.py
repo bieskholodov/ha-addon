@@ -61,7 +61,7 @@ input{min-width:120px;width:100%}button{cursor:pointer;background:#263449}button
 <div class="toolbar"><label>С номера <input id="scanStart" type="number" min="1" max="10000" value="1" style="width:100px"></label><label>По номер <input id="scanEnd" type="number" min="1" max="10000" value="1000" style="width:100px"></label><label>Пауза, мс <input id="scanDelay" type="number" min="100" max="5000" value="300" style="width:100px"></label><button class="primary" id="scanStartBtn">Начать сканирование</button><button id="scanStopBtn" disabled>Остановить</button></div>
 <div id="scanStatus" class="muted">Сканирование не запущено</div><div style="height:8px;background:#111827;border-radius:8px;overflow:hidden;margin:8px 0 14px"><div id="scanProgress" style="height:8px;width:0%;background:var(--accent)"></div></div>
 <div class="toolbar"><strong>Найденные каналы</strong><button id="scanAddBtn" disabled>Добавить выбранные в список</button></div>
-<div class="tablewrap"><table style="min-width:600px"><thead><tr><th>Выбрать</th><th>Номер IDC</th><th>Название</th><th>Проверенный URL</th></tr></thead><tbody id="scanRows"></tbody></table></div>
+<div class="tablewrap"><table style="min-width:600px"><thead><tr><th>Выбрать</th><th>Номер IDC</th><th>Логотип</th><th>Название</th><th>Проверенный URL</th></tr></thead><tbody id="scanRows"></tbody></table></div>
 <p class="muted">Найденные каналы сначала добавляются в таблицу редактора. Чтобы записать их в исходный M3U и обновить выходной плейлист, нажмите «Применить изменения».</p>
 </section></main>
 <script>
@@ -121,7 +121,7 @@ async function refreshScan(){
   document.getElementById('scanProgress').style.width=pct+'%';
   document.getElementById('scanStartBtn').disabled=d.running;document.getElementById('scanStopBtn').disabled=!d.running;
   const body=document.getElementById('scanRows');body.innerHTML='';
-  d.found.forEach(c=>{const tr=document.createElement('tr');tr.innerHTML='<td class="check"><input type="checkbox" class="scanPick" data-cid="'+c.cid+'" checked></td><td>'+c.cid+'</td><td>'+esc(c.title)+'</td><td style="max-width:380px;overflow-wrap:anywhere">'+esc(c.url)+'</td>';body.appendChild(tr)});
+  d.found.forEach(c=>{const tr=document.createElement('tr');tr.innerHTML='<td class="check"><input type="checkbox" class="scanPick" data-cid="'+c.cid+'" checked></td><td>'+c.cid+'</td><td><img loading="lazy" src="'+esc(c.logo)+'" alt="Логотип '+c.cid+'" style="width:48px;height:32px;object-fit:contain" onerror="this.style.visibility=\'hidden\'"></td><td>'+esc(c.title)+'</td><td style="max-width:380px;overflow-wrap:anywhere">'+esc(c.url)+'</td>';body.appendChild(tr)});
   document.getElementById('scanAddBtn').disabled=!d.found.length;
  }catch(e){document.getElementById('scanStatus').textContent='Ошибка: '+e.message}
 }
@@ -133,7 +133,7 @@ document.getElementById('scanStopBtn').onclick=async()=>{await api('scan/stop',{
 document.getElementById('scanAddBtn').onclick=()=>{
  collect();const ids=[...document.querySelectorAll('.scanPick:checked')].map(x=>Number(x.dataset.cid));
  const selected=window.__scanFound||[];let count=0;
- ids.forEach(cid=>{const c=selected.find(x=>x.cid===cid);if(!c)return;const exists=channels.some(x=>x.url===c.url||x.tvg_id==='idc-'+cid);if(exists)return;channels.push({id:'new-scan-'+cid+'-'+(++newCounter),title:c.title,description:'Найдено сканированием IDC',group:'',logo:'',tvg_id:'idc-'+cid,url:c.url,hidden:false,deleted:false,is_new:true});count++});
+ ids.forEach(cid=>{const c=selected.find(x=>x.cid===cid);if(!c)return;const exists=channels.some(x=>x.url===c.url||x.tvg_id===String(cid));if(exists)return;channels.push({id:'new-scan-'+cid+'-'+(++newCounter),title:c.title,description:'Найдено сканированием IDC',group:'Общие',logo:c.logo,tvg_id:String(cid),url:c.url,hidden:false,deleted:false,is_new:true});count++});
  render();status('Добавлено из сканирования: '+count+'. Для записи в исходный M3U нажмите «Применить изменения».');
 };
 setInterval(refreshScan,1200);refreshScan();load();
@@ -318,7 +318,7 @@ def scan_worker(start: int, end: int, delay: float) -> None:
                     if status == 200 and "#EXTM3U" in body:
                         found_url = final_url if final_url.startswith("https://") else url
                         with SCAN_LOCK:
-                            SCAN_STATE["found"].append({"cid": cid, "title": "IDC канал " + str(cid), "url": found_url})
+                            SCAN_STATE["found"].append({"cid": cid, "title": "IDC канал " + str(cid), "logo": f"https://iptvn.idc.md/img/ico/png/{cid}_512.png", "tvg_id": str(cid), "url": found_url})
                 except Exception as err:
                     LOG.debug("IDC scan channel %s failed: %s", cid, err)
             with SCAN_LOCK:
