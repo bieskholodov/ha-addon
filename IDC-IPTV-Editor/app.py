@@ -21,7 +21,8 @@ LOG = logging.getLogger("idc_iptv_editor")
 DATA_DIR = Path("/data")
 OPTIONS_FILE = DATA_DIR / "options.json"
 EDITS_FILE = DATA_DIR / "channel_edits.json"
-SHARE_DIR = Path("/share")
+HA_CONFIG_DIR = Path("/homeassistant")
+WWW_DIR = HA_CONFIG_DIR / "www"
 PORT = int(os.environ.get("PORT", "8099"))
 SESSION = {"ss": None, "domain": "iptv-live.idc.md", "status": "Ожидание авторизации", "last_ok": None}
 SESSION_LOCK = threading.RLock()
@@ -106,19 +107,19 @@ def read_options() -> dict:
     except (OSError, json.JSONDecodeError):
         return {}
 
-def safe_share_path(value: str, default: str) -> Path:
+def safe_www_path(value: str, default: str) -> Path:
     raw = Path(value or default)
-    path = raw if raw.is_absolute() else SHARE_DIR / raw
+    path = raw if raw.is_absolute() else WWW_DIR / raw
     resolved = path.resolve()
-    root = SHARE_DIR.resolve()
+    root = WWW_DIR.resolve()
     if resolved != root and root not in resolved.parents:
-        raise ValueError("Пути должны находиться внутри /share")
+        raise ValueError("Пути должны находиться внутри /homeassistant/www")
     return resolved
 
 def paths() -> tuple[Path, Path]:
     opts = read_options()
-    source = safe_share_path(str(opts.get("source_playlist", "/share/idc_source.m3u")), "/share/idc_source.m3u")
-    output = safe_share_path(str(opts.get("output_playlist", "/share/idc_custom.m3u")), "/share/idc_custom.m3u")
+    source = safe_www_path(str(opts.get("source_playlist", "/homeassistant/www/idc_template.m3u")), "/homeassistant/www/idc_template.m3u")
+    output = safe_www_path(str(opts.get("output_playlist", "/homeassistant/www/idc_custom.m3u")), "/homeassistant/www/idc_custom.m3u")
     if source == output:
         raise ValueError("Исходный и выходной файлы должны быть разными")
     return source, output
@@ -260,7 +261,7 @@ def set_title(extinf: str, title: str) -> str:
 
 def parse_playlist(path: Path) -> tuple[list[str], list[dict]]:
     if not path.is_file():
-        raise FileNotFoundError(f"Исходный M3U не найден: {path}. Положите свой файл в /share и проверьте настройку.")
+        raise FileNotFoundError(f"Исходный M3U не найден: {path}. Положите свой файл в /homeassistant/www и проверьте настройку.")
     text = path.read_text(encoding="utf-8-sig")
     lines = text.splitlines()
     header = [lines[0] if lines and lines[0].startswith("#EXTM3U") else "#EXTM3U"]
