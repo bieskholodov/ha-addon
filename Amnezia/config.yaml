@@ -1,7 +1,7 @@
 name: "AmneziaWG Easy"
 version: "5.6.7"
 slug: "amnezia_wg_easy"
-description: "AmneziaWG + UI in one: VPN server with DPI traffic obfuscation, QR codes, and web management"
+description: "AmneziaWG VPN server with client management and web UI"
 url: "https://github.com/bieskholodov/ha-addon/"
 init: false
 hassio_api: true
@@ -14,8 +14,8 @@ ports:
   51820/udp: 51820
   51821/tcp: 51821
 ports_description:
-  51820/udp: "AmneziaWG: UDP порт для VPN"
-  51821/tcp: "Web UI: direct access (optional when using Ingress)"
+  51820/udp: "AmneziaWG VPN traffic"
+  51821/tcp: "Web UI direct access (optional; Ingress is available)"
 ingress: true
 ingress_port: 8099
 panel_icon: mdi:shield-key
