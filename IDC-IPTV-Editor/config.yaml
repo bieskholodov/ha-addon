@@ -1,0 +1,27 @@
+name: "IDC IPTV Editor"
+version: "0.1.0"
+slug: "idc_iptv_editor"
+description: "Редактор каналов M3U: названия, описания, группы, логотипы, порядок и скрытие каналов"
+url: "https://github.com/bieskholodov/ha-addon/"
+init: false
+arch:
+  - amd64
+  - aarch64
+startup: services
+boot: auto
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:playlist-edit
+panel_title: IPTV Editor
+map:
+  - type: share
+    read_only: false
+  - type: addon_config
+    read_only: false
+    path: /data
+options:
+  source_playlist: "/share/idc_source.m3u"
+  output_playlist: "/share/idc_custom.m3u"
+schema:
+  source_playlist: str
+  output_playlist: str
