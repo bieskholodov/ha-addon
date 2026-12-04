@@ -195,7 +195,7 @@ export UI_SHOW_UPDATE="false"
 
 if [ ! -f "$WG_DIR/wg-easy.db" ] && [ -n "$PASSWORD" ]; then
     export INIT_ENABLED="true"
-    export INIT_USERNAME="admin"
+    export INIT_USERNAME="$USERNAME"
     export INIT_PASSWORD="$PASSWORD"
     export INIT_HOST="$WG_HOST"
     export INIT_PORT="$WG_PORT"
