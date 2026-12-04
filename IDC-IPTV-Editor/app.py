@@ -340,7 +340,7 @@ def export_playlist(header: list[str], channels: list[dict], output: Path, domai
                     rewritten = rewrite_stream_url(stripped_url, domain, token)
                     if rewritten != stripped_url:
                         block[line_no] = rewritten + line[len(line.rstrip("\\r\\n")):]
-        extinf = block[0]
+        extinf = block[0].replace(' ha-id="' + str(c["id"]) + '"', "")
         extinf = set_attr(extinf, "tvg-id", str(c.get("tvg_id", ""))) if c.get("tvg_id") else re.sub(r'(?<!\S)tvg-id="[^"]*"\s*', "", extinf)
         extinf = set_attr(extinf, "tvg-logo", str(c.get("logo", ""))) if c.get("logo") else re.sub(r'(?<!\S)tvg-logo="[^"]*"\s*', "", extinf)
         extinf = set_attr(extinf, "group-title", str(c.get("group", ""))) if c.get("group") else re.sub(r'(?<!\S)group-title="[^"]*"\s*', "", extinf)
