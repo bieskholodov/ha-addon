@@ -9,6 +9,9 @@ done
 
 CONFIG_PATH=/data/options.json
 
+USERNAME=$(jq -r '.username // "admin"' "$CONFIG_PATH")
+[ -z "$USERNAME" ] && USERNAME="admin"
+
 WG_HOST=$(jq -r '.wg_host // empty' "$CONFIG_PATH")
 PASSWORD=$(jq -r '.password // empty' "$CONFIG_PATH")
 WG_PORT=$(jq -r '.wg_port // 51820' "$CONFIG_PATH")
