@@ -1,20 +1,4 @@
-FROM golang:1.24-alpine AS builder
-RUN apk add --no-cache git make gcc musl-dev linux-headers
-
-ENV GIT_HOST="github.com"
-ENV GIT_ORG="amnezia-vpn"
-
-RUN go install "${GIT_HOST}/${GIT_ORG}/amneziawg-go@latest" && \
-    cp /go/bin/amneziawg-go /usr/local/bin/amneziawg-go
-
-RUN git clone --depth 1 "https://${GIT_HOST}/${GIT_ORG}/amneziawg-tools.git" /src/awg-tools && \
-    cd /src/awg-tools/src && make && make install WITH_WGQUICK=yes PREFIX=/usr
-
 FROM ghcr.io/bieskholodov/amneziawg-easy:main
-
-COPY --from=builder /usr/local/bin/amneziawg-go /usr/bin/amneziawg-go
-COPY --from=builder /usr/bin/awg /usr/bin/awg
-COPY --from=builder /usr/bin/awg-quick /usr/bin/awg-quick
 
 RUN apk add --no-cache jq iptables ip6tables bash curl iproute2 nginx ethtool && \
     mkdir -p /run/nginx && \
