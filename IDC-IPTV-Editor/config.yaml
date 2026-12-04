@@ -25,8 +25,16 @@ map:
     read_only: false
     path: /data
 options:
+  host: "iptvn.idc.md"
+  login: ""
+  password: ""
+  interval: 60
   source_playlist: "/share/idc_source.m3u"
   output_playlist: "/share/idc_custom.m3u"
 schema:
+  host: str
+  login: str
+  password: password
+  interval: int(30,3600)
   source_playlist: str
   output_playlist: str
