@@ -118,8 +118,15 @@ def safe_www_path(value: str, default: str) -> Path:
 
 def paths() -> tuple[Path, Path]:
     opts = read_options()
-    source = safe_www_path(str(opts.get("source_playlist", "/homeassistant/www/idc_template.m3u")), "/homeassistant/www/idc_template.m3u")
-    output = safe_www_path(str(opts.get("output_playlist", "/homeassistant/www/idc_custom.m3u")), "/homeassistant/www/idc_custom.m3u")
+    source_value = str(opts.get("source_playlist", "/homeassistant/www/idc_template.m3u"))
+    output_value = str(opts.get("output_playlist", "/homeassistant/www/idc_custom.m3u"))
+    # Migrate the previous defaults automatically; never write to the source file.
+    if source_value == "/share/idc_source.m3u":
+        source_value = "/homeassistant/www/idc_template.m3u"
+    if output_value == "/share/idc_custom.m3u":
+        output_value = "/homeassistant/www/idc_custom.m3u"
+    source = safe_www_path(source_value, "/homeassistant/www/idc_template.m3u")
+    output = safe_www_path(output_value, "/homeassistant/www/idc_custom.m3u")
     if source == output:
         raise ValueError("Исходный и выходной файлы должны быть разными")
     return source, output
