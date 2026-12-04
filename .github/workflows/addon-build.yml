@@ -5,10 +5,12 @@ on:
     branches: [main]
     paths:
       - "Amnezia/**"
+      - "IDC-IPTV-Editor/**"
       - ".github/workflows/addon-build.yml"
   pull_request:
     paths:
       - "Amnezia/**"
+      - "IDC-IPTV-Editor/**"
       - ".github/workflows/addon-build.yml"
   workflow_dispatch:
 
@@ -17,18 +19,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Validate shell syntax
+      - name: Validate Amnezia shell syntax
         run: sh -n Amnezia/run.sh
+      - name: Validate Python syntax
+        run: python -m py_compile IDC-IPTV-Editor/app.py
       - name: Validate add-on configuration YAML
         run: |
           python - <<'PY'
           import yaml
-          with open("Amnezia/config.yaml", encoding="utf-8") as f:
-              cfg = yaml.safe_load(f)
-          assert cfg["slug"] == "amnezia_wg_easy"
-          assert cfg["version"]
-          assert {"amd64", "aarch64"} <= set(cfg["arch"])
-          print("Add-on config YAML OK")
+          for path, slug in [
+              ("Amnezia/config.yaml", "amnezia_wg_easy"),
+              ("IDC-IPTV-Editor/config.yaml", "idc_iptv_editor"),
+          ]:
+              with open(path, encoding="utf-8") as f:
+                  cfg = yaml.safe_load(f)
+              assert cfg["slug"] == slug, (path, cfg.get("slug"))
+              assert cfg["version"], path
+              assert {"amd64", "aarch64"} <= set(cfg["arch"]), path
+              print(f"{path}: YAML OK")
+          with open("IDC-IPTV-Editor/build.yaml", encoding="utf-8") as f:
+              build = yaml.safe_load(f)
+          assert {"amd64", "aarch64"} <= set(build["build_from"])
           PY
-      - name: Build container image
+      - name: Build IDC IPTV Editor container
+        run: docker build --pull -t idc-iptv-editor:test IDC-IPTV-Editor
+      - name: Build Amnezia container
         run: docker build --pull -t amneziawg-easy-addon:test Amnezia
