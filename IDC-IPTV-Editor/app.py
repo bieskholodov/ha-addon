@@ -130,14 +130,14 @@ def safe_www_path(value: str, default: str) -> Path:
 def paths() -> tuple[Path, Path]:
     opts = read_options()
     source_value = str(opts.get("source_playlist", "www/idc_template.m3u"))
-    output_value = str(opts.get("output_playlist", "www/idc_custom.m3u"))
+    output_value = str(opts.get("output_playlist", "www/idc_tv.m3u"))
     # Migrate the previous defaults automatically; never write to the source file.
     if source_value == "/share/idc_source.m3u":
         source_value = "/homeassistant/www/idc_template.m3u"
     if output_value == "/share/idc_custom.m3u":
-        output_value = "/homeassistant/www/idc_custom.m3u"
+        output_value = "/homeassistant/www/idc_tv.m3u"
     source = safe_www_path(source_value, "www/idc_template.m3u")
-    output = safe_www_path(output_value, "www/idc_custom.m3u")
+    output = safe_www_path(output_value, "www/idc_tv.m3u")
     if source == output:
         raise ValueError("Исходный и выходной файлы должны быть разными")
     return source, output
@@ -382,7 +382,7 @@ class Handler(BaseHTTPRequestHandler):
                 raw = output.read_bytes()
                 self.send_response(200)
                 self.send_header("Content-Type", "audio/x-mpegurl; charset=utf-8")
-                self.send_header("Content-Disposition", 'inline; filename="idc_custom.m3u"')
+                self.send_header("Content-Disposition", 'inline; filename="idc_tv.m3u"')
                 self.send_header("Content-Length", str(len(raw)))
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
