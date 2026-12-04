@@ -35,9 +35,17 @@ ip link del dev wg0 2>/dev/null || true
 WG_DIR="/etc/wireguard"
 mkdir -p "$WG_DIR"
 
+RESET_MARKER="$WG_DIR/.reset_data_applied"
 if [ "$RESET_DATA" = "true" ]; then
-    echo "[WARN] Выполняется сброс старых конфигураций и базы данных..."
-    rm -rf /etc/wireguard/*
+    if [ ! -f "$RESET_MARKER" ]; then
+        echo "[WARN] Однократный сброс конфигураций и базы данных..."
+        find "$WG_DIR" -mindepth 1 -maxdepth 1 ! -name '.reset_data_applied' -exec rm -rf -- {} +
+        touch "$RESET_MARKER"
+    else
+        echo "[INFO] Сброс уже выполнен; повторное удаление данных пропущено."
+    fi
+else
+    rm -f "$RESET_MARKER"
 fi
 
 if [ -f "$WG_DIR/wg0.conf" ]; then
@@ -196,6 +204,11 @@ export EXPERIMENTAL_AWG="true"
 export OVERRIDE_AUTO_AWG="awg"
 export UI_SHOW_UPDATE="false"
 export WG_QUICK_USERSPACE_IMPLEMENTATION="amneziawg-go"
+
+if [ -f "$WG_DIR/wg-easy.db" ]; then
+    echo "[INFO] Найдена существующая база wg-easy.db; параметры первоначальной настройки (включая wg_host) повторно не применяются."
+    echo "[INFO] Чтобы изменить адрес, используемый клиентскими конфигурациями, проверьте Admin → Settings в веб-интерфейсе."
+fi
 
 if [ ! -f "$WG_DIR/wg-easy.db" ] && [ -n "$PASSWORD" ]; then
     export INIT_ENABLED="true"
