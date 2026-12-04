@@ -4,6 +4,7 @@ slug: "amnezia_wg_easy"
 description: "AmneziaWG + UI in one: VPN server with DPI traffic obfuscation, QR codes, and web management"
 url: "https://github.com/bieskholodov/ha-addon/"
 init: false
+hassio_api: true
 arch:
   - amd64
   - aarch64
