@@ -439,8 +439,8 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    SHARE_DIR.mkdir(parents=True, exist_ok=True)
-    LOG.info("Starting IDC IPTV Editor on port %s", PORT)
+    WWW_DIR.mkdir(parents=True, exist_ok=True)
+    LOG.info("Starting IDC IPTV Editor on port %s; source/output directory %s", PORT, WWW_DIR)
     threading.Thread(target=session_worker, name="idc-session-maintenance", daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
 
