@@ -1,5 +1,5 @@
 name: "IDC IPTV Editor"
-version: "0.1.4"
+version: "0.1.5"
 slug: "idc_iptv_editor"
 description: "Редактор каналов M3U: названия, описания, группы, логотипы, порядок и скрытие каналов"
 url: "https://github.com/bieskholodov/ha-addon/"
@@ -28,7 +28,7 @@ options:
   password: ""
   interval: 60
   source_playlist: "www/idc_template.m3u"
-  output_playlist: "www/idc_custom.m3u"
+  output_playlist: "www/idc_tv.m3u"
 schema:
   host: str
   login: str
