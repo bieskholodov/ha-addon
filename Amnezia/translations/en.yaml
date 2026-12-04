@@ -22,7 +22,7 @@ configuration:
     description: Traffic routing rule for clients (0.0.0.0/0 routes all traffic through the VPN; specify a local subnet for split-tunneling).
   reset_data:
     name: Reset Database on Startup
-    description: WARNING! When enabled, deletes all existing keys, clients, and the database on the next startup. Turn it back off afterwards.
+    description: WARNING! Performs a one-time deletion of keys, clients, and database. A marker prevents repeat deletion; turn it off after resetting.
 network:
   51820/udp: AmneziaWG VPN Tunnel Port (UDP)
   51821/tcp: Direct Web Management Interface (TCP)
