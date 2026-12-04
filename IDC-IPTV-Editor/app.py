@@ -159,7 +159,7 @@ def parse_playlist(path: Path) -> tuple[list[str], list[dict]]:
         url = block[url_index].strip() if url_index is not None else ""
         title = extinf.split(",", 1)[1] if "," in extinf else ""
         tvg_id = parse_attr(extinf, "tvg-id")
-        identity = hashlib.sha1((tvg_id + "|" + url + "|" + str(len(entries))).encode("utf-8")).hexdigest()[:16]
+        identity = hashlib.sha1((tvg_id + "|" + url).encode("utf-8")).hexdigest()[:16]
         entries.append({
             "id": identity, "title": title, "description": parse_attr(extinf, "description"),
             "group": parse_attr(extinf, "group-title"), "logo": parse_attr(extinf, "tvg-logo"),
@@ -177,6 +177,10 @@ def load_channels() -> tuple[list[str], list[dict], Path, Path]:
         for key in ("title", "description", "group", "logo", "tvg_id", "hidden"):
             if key in saved:
                 channel[key] = saved[key]
+    saved_order = edits.get("__order__", [])
+    if isinstance(saved_order, list):
+        rank = {cid: n for n, cid in enumerate(saved_order)}
+        entries.sort(key=lambda channel: rank.get(channel["id"], len(rank)))
     return header, entries, source, output
 
 def export_playlist(header: list[str], channels: list[dict], output: Path) -> tuple[int, int]:
