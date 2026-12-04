@@ -91,14 +91,14 @@ document.getElementById('search').addEventListener('input',render);
 async function load(){
  status('Читаю исходный плейлист…');
  try{const r=await api('channels');const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка загрузки');
- channels=d.channels;sourceInfo=d;render();status('IDC: '+(d.session||'статус неизвестен')+' · каналов: '+channels.length+' · источник: '+d.source+' · результат: '+d.output);
+ channels=d.channels;sourceInfo=d;render();status('IDC: '+(d.session||'статус неизвестен')+' · домен: '+(d.domain||'—')+' · токен: '+(d.token_active?'активен':'нет')+' · проверка: '+(d.last_ok||'ещё не было')+' · каналов: '+channels.length+' · источник: '+d.source+' · результат: '+d.output);
  }catch(e){status('Ошибка: '+e.message)}
 }
 document.getElementById('reload').onclick=load;
 document.getElementById('add').onclick=()=>{collect();channels.push({id:'new-'+(++newCounter),title:'Новый канал',description:'',group:'',logo:'',tvg_id:'',url:'',hidden:false,deleted:false,is_new:true});render();status('Добавлен новый канал. Укажите название и URL потока, затем нажмите «Применить».')};
 document.getElementById('save').onclick=async()=>{
  collect();status('Сохраняю правки и создаю выходной M3U…');
- try{const r=await api('save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({channels})});const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка сохранения');status('Готово: '+d.output+' · каналов в плейлисте: '+d.exported+' · скрыто: '+d.hidden);
+ try{const r=await api('save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({channels})});const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка сохранения');status('Применено: '+d.source+' · резервная копия: '+d.backup+' · выходной файл: '+d.output+' · каналов: '+d.exported+' · скрыто: '+d.hidden+' · удалено: '+d.deleted);await load();
  }catch(e){status('Ошибка сохранения: '+e.message)}
 };
 load();
