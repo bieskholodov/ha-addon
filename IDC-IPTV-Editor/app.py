@@ -108,25 +108,36 @@ def read_options() -> dict:
         return {}
 
 def safe_www_path(value: str, default: str) -> Path:
-    raw = Path(value or default)
-    path = raw if raw.is_absolute() else WWW_DIR / raw
+    raw_value = str(value or default).strip()
+    # Accept paths as entered in Home Assistant settings:
+    # /homeassistant/www/file.m3u (container), /config/www/file.m3u (HA host),
+    # www/file.m3u (relative to HA config), or just file.m3u (relative to www).
+    if raw_value.startswith("/config/www/"):
+        raw_value = str(WWW_DIR / raw_value[len("/config/www/"):])
+    raw = Path(raw_value)
+    if raw.is_absolute():
+        path = raw
+    elif raw.parts and raw.parts[0] == "www":
+        path = HA_CONFIG_DIR / raw
+    else:
+        path = WWW_DIR / raw
     resolved = path.resolve()
     root = WWW_DIR.resolve()
-    if resolved != root and root not in resolved.parents:
-        raise ValueError("Пути должны находиться внутри /homeassistant/www")
+    if resolved == root or root not in resolved.parents:
+        raise ValueError("Укажите файл внутри папки www, например www/idc_template.m3u или /config/www/idc_template.m3u")
     return resolved
 
 def paths() -> tuple[Path, Path]:
     opts = read_options()
-    source_value = str(opts.get("source_playlist", "/homeassistant/www/idc_template.m3u"))
-    output_value = str(opts.get("output_playlist", "/homeassistant/www/idc_custom.m3u"))
+    source_value = str(opts.get("source_playlist", "www/idc_template.m3u"))
+    output_value = str(opts.get("output_playlist", "www/idc_custom.m3u"))
     # Migrate the previous defaults automatically; never write to the source file.
     if source_value == "/share/idc_source.m3u":
         source_value = "/homeassistant/www/idc_template.m3u"
     if output_value == "/share/idc_custom.m3u":
         output_value = "/homeassistant/www/idc_custom.m3u"
-    source = safe_www_path(source_value, "/homeassistant/www/idc_template.m3u")
-    output = safe_www_path(output_value, "/homeassistant/www/idc_custom.m3u")
+    source = safe_www_path(source_value, "www/idc_template.m3u")
+    output = safe_www_path(output_value, "www/idc_custom.m3u")
     if source == output:
         raise ValueError("Исходный и выходной файлы должны быть разными")
     return source, output
