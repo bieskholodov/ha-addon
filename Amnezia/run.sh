@@ -195,6 +195,7 @@ export WG_DEVICE="$DEFAULT_IFACE"
 export EXPERIMENTAL_AWG="true"
 export OVERRIDE_AUTO_AWG="awg"
 export UI_SHOW_UPDATE="false"
+export WG_QUICK_USERSPACE_IMPLEMENTATION="amneziawg-go"
 
 if [ ! -f "$WG_DIR/wg-easy.db" ] && [ -n "$PASSWORD" ]; then
     export INIT_ENABLED="true"
@@ -205,6 +206,8 @@ if [ ! -f "$WG_DIR/wg-easy.db" ] && [ -n "$PASSWORD" ]; then
     export INIT_DNS="$WG_DEFAULT_DNS"
     export INIT_IPV4_CIDR="$WG_SUBNET"
     export INIT_ALLOWED_IPS="$WG_ALLOWED_IPS"
+    
+
 fi
 unset PASSWORD
 
