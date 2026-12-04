@@ -1,5 +1,5 @@
 name: "IDC IPTV Editor"
-version: "0.1.0"
+version: "0.1.1"
 slug: "idc_iptv_editor"
 description: "Редактор каналов M3U: названия, описания, группы, логотипы, порядок и скрытие каналов"
 url: "https://github.com/bieskholodov/ha-addon/"
@@ -21,9 +21,6 @@ panel_title: IPTV Editor
 map:
   - type: share
     read_only: false
-  - type: addon_config
-    read_only: false
-    path: /data
 options:
   host: "iptvn.idc.md"
   login: ""
