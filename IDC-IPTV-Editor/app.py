@@ -211,7 +211,10 @@ def session_worker():
                 with SESSION_LOCK:
                     SESSION["status"] = "Активна"
                     SESSION["last_ok"] = time.strftime("%Y-%m-%d %H:%M:%S")
-                rebuild_output()
+                try:
+                    rebuild_output()
+                except Exception as err:
+                    LOG.warning("IDC session is active, but playlist output was not refreshed: %s", err)
             else:
                 new_token, new_domain = idc_login_and_get_token()
                 if not idc_token_alive(new_domain, new_token):
@@ -220,14 +223,17 @@ def session_worker():
                     SESSION["ss"], SESSION["domain"] = new_token, new_domain
                     SESSION["status"] = "Активна, токен обновлён"
                     SESSION["last_ok"] = time.strftime("%Y-%m-%d %H:%M:%S")
-                rebuild_output()
-                LOG.info("IDC session active; stream domain %s; playlist refreshed", new_domain)
+                try:
+                    rebuild_output()
+                except Exception as err:
+                    LOG.warning("IDC session is active, but playlist output was not refreshed: %s", err)
+                LOG.info("IDC session active; stream domain %s", new_domain)
         except Exception as err:
             with SESSION_LOCK:
                 SESSION["status"] = "Ошибка сессии: " + str(err)
             LOG.warning("IDC session maintenance failed: %s", err)
         try:
-            delay = max(30, min(3600, int(opts.get("interval", 60)))
+            delay = max(30, min(3600, int(opts.get("interval", 60))))
         except (TypeError, ValueError):
             delay = 60
         time.sleep(delay)
