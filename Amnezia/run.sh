@@ -54,7 +54,28 @@ fi
 
 ethtool -K "$DEFAULT_IFACE" tx off rx off >/dev/null 2>&1 || true
 
-WG_SUBNET=$(echo "$WG_DEFAULT_ADDRESS" | sed 's/\.x$/\.0\/24/')
+case "$WG_DEFAULT_ADDRESS" in
+    *".x")
+        WG_SUBNET="$(printf '%s\n' "$WG_DEFAULT_ADDRESS" | sed 's/\.x$/.0\/24/')"
+        ;;
+    */*)
+        WG_SUBNET="$WG_DEFAULT_ADDRESS"
+        ;;
+    *)
+        echo "[ERROR] wg_default_address должен быть формата 10.8.0.x или CIDR, например 10.8.0.0/24."
+        exit 1
+        ;;
+esac
+
+if ! printf '%s\n' "$WG_SUBNET" | awk -F'[/ .]' '
+    NF == 5 && $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ &&
+    $3 ~ /^[0-9]+$/ && $4 ~ /^[0-9]+$/ && $5 ~ /^[0-9]+$/ &&
+    $1 <= 255 && $2 <= 255 && $3 <= 255 && $4 <= 255 && $5 <= 32 { valid=1 }
+    END { exit !valid }
+'; then
+    echo "[ERROR] Некорректная IPv4-подсеть wg_default_address: $WG_DEFAULT_ADDRESS"
+    exit 1
+fi
 
 iptables -C FORWARD -i wg0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -i wg0 -j ACCEPT
 iptables -C FORWARD -o wg0 -j ACCEPT 2>/dev/null || iptables -I FORWARD 1 -o wg0 -j ACCEPT
