@@ -1,6 +1,6 @@
 # Home Assistant Add-on: AmneziaWG Easy
 
-A self-hosted VPN server supporting the **AmneziaWG (v2.0 / v3.1)** protocol — advanced traffic obfuscation for Deep Packet Inspection (DPI) circumvention — built on top of the project image **`ghcr.io/bieskholodov/amneziawg-easy:sha-fd60ffa4fd62e540b662875f27e96963d60eba1c`** and compiled with **`amneziawg-go`** and **`amneziawg-tools`** (`awg`).
+A self-hosted VPN server supporting the **AmneziaWG (v2.0 / v3.1)** protocol — advanced traffic obfuscation for Deep Packet Inspection (DPI) circumvention — built on top of the project image **`ghcr.io/bieskholodov/amneziawg-easy@sha256:fb5461274ae58d820ce431df275ee961cee87f6aadf6987a2d30569f1b9027be`** and compiled with **`amneziawg-go`** and **`amneziawg-tools`** (`awg`).
 
 Because it runs in userspace mode (`amneziawg-go`), it works out of the box on modern Home Assistant OS kernels (6.18+ with `nftables`) without compiling custom host kernel modules.
 
@@ -79,5 +79,5 @@ This directory is automatically included in standard Home Assistant backups.
 ## 👤 Credits & Upstream Sources
 
 * **Add-on Maintainer:** [bieskholodov](https://github.com)
-* **Base Image:** `ghcr.io/bieskholodov/amneziawg-easy:sha-fd60ffa4fd62e540b662875f27e96963d60eba1c` ([AmneziaWG-Easy](https://github.com/bieskholodov/AmneziaWG-Easy))
+* **Base Image:** `ghcr.io/bieskholodov/amneziawg-easy@sha256:fb5461274ae58d820ce431df275ee961cee87f6aadf6987a2d30569f1b9027be` ([AmneziaWG-Easy](https://github.com/bieskholodov/AmneziaWG-Easy))
 * **AmneziaWG Userspace & Tools:** [amnezia-vpn/amneziawg-go](https://github.com) & [amnezia-vpn/amneziawg-tools](https://github.com)
