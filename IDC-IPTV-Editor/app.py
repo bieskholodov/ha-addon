@@ -188,7 +188,7 @@ def rewrite_stream_url(url: str, domain: str, token: str) -> str:
     parsed = urllib.parse.urlsplit(url)
     if not parsed.hostname or not parsed.hostname.lower().endswith(".idc.md"):
         return url
-    if not re.fullmatch(r"/hls/[^/]+/(?:live1\\.m3u8|index\\.m3u8)", parsed.path):
+    if not re.fullmatch(r"/hls/[^/]+/(?:live1\.m3u8|index\.m3u8)", parsed.path):
         return url
     query = [(k, v) for k, v in urllib.parse.parse_qsl(parsed.query, keep_blank_values=True) if k.lower() != "ss"]
     query.append(("ss", token))
