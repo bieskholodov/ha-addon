@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local M3U editor for Home Assistant add-on. Never modifies the source playlist."""
+"""Local M3U editor; applies edits to source and refreshes IDC output."""
 from __future__ import annotations
 
 import hashlib
@@ -7,6 +7,8 @@ import json
 import logging
 import os
 import re
+import shutil
+import uuid
 import threading
 import time
 import urllib.error
@@ -47,12 +49,12 @@ input{min-width:120px;width:100%}button{cursor:pointer;background:#263449}button
 .tablewrap{overflow:auto;border:1px solid var(--line);border-radius:10px}table{border-collapse:collapse;width:100%;min-width:1100px;background:var(--panel)}th,td{padding:9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}th{position:sticky;top:0;background:#172033;z-index:1;font-size:12px;color:#cbd5e1}td.num{width:44px;color:var(--muted)}td.logo{width:62px}td.logo img{width:42px;height:30px;object-fit:contain}td input{min-width:100px}td input.title{min-width:180px}td input.desc{min-width:180px}td input.group{min-width:130px}td input.logo-url{min-width:170px}.actions{white-space:nowrap}.actions button{padding:5px 8px;margin:1px}.hiddenrow{opacity:.55}.check{text-align:center}.check input{width:auto;min-width:auto}
 @media(max-width:650px){main{padding:10px}header{padding:16px}}
 </style></head><body>
-<header><h1>IDC IPTV Editor</h1><div class="muted">Сессия IDC поддерживается автоматически · исходный M3U не изменяется</div></header>
-<main><div class="toolbar"><input id="search" placeholder="Поиск по названию, группе, описанию…"><button id="reload">Перечитать исходный файл</button><button class="primary" id="save">Сохранить готовый M3U</button></div>
-<div id="status">Загрузка каналов…</div><div class="tablewrap"><table><thead><tr><th>№</th><th>Логотип</th><th>Название</th><th>Описание</th><th>Группа</th><th>tvg-id</th><th>Скрыть</th><th>Удалить</th><th>Порядок</th></tr></thead><tbody id="rows"></tbody></table></div>
-<p class="muted">Правки сохраняются отдельно. Скрытые каналы не попадут в итоговый M3U. Перетаскивание не требуется — используйте стрелки порядка.</p></main>
+<header><h1>IDC IPTV Editor</h1><div class="muted">Исходный M3U редактируется по кнопке «Применить» · токен и домен IDC обновляются автоматически</div></header>
+<main><div class="toolbar"><input id="search" placeholder="Поиск по названию, группе, описанию…"><button id="reload">Перечитать исходный файл</button><button id="add">Добавить канал</button><button class="primary" id="save">Применить изменения</button></div>
+<div id="status">Загрузка каналов…</div><div class="tablewrap"><table><thead><tr><th>№</th><th>Логотип</th><th>Название</th><th>Описание</th><th>Группа</th><th>tvg-id</th><th>URL потока</th><th>Скрыть</th><th>Удалить</th><th>Порядок</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="muted">«Применить» сохраняет изменения в исходный файл. Перед записью создаётся резервная копия .bak. Удалённые каналы исключаются из исходника, скрытые остаются в исходнике, но не попадают в выходной плейлист.</p></main>
 <script>
-let channels=[]; let sourceInfo={};
+let channels=[]; let sourceInfo={}; let newCounter=0;
 const base=location.pathname.replace(/\/?$/,'/');
 const api=(path,opts={})=>fetch(base+'api/'+path,opts);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -65,7 +67,7 @@ function render(){
   if(q&&!([c.title,c.description,c.group,c.tvg_id].join(' ').toLowerCase().includes(q)))return;
   const tr=document.createElement('tr'); if(c.hidden)tr.className='hiddenrow';
   tr.innerHTML='<td class="num">'+(i+1)+'</td><td class="logo">'+(c.logo?'<img loading="lazy" src="'+esc(c.logo)+'" onerror="this.style.visibility=\'hidden\'">':'')+'</td>'+
-   '<td>'+field(c,'title','title')+'</td><td>'+field(c,'description','desc')+'</td><td>'+field(c,'group','group')+'</td><td>'+field(c,'tvg_id')+'</td>'+
+   '<td>'+field(c,'title','title')+'</td><td>'+field(c,'description','desc')+'</td><td>'+field(c,'group','group')+'</td><td>'+field(c,'tvg_id')+'</td><td>'+field(c,'url','url')+'</td>'+
    '<td class="check"><input type="checkbox" data-id="'+c.id+'" data-key="hidden" '+(c.hidden?'checked':'')+' aria-label="Скрыть канал"></td>'+
    '<td class="check"><input type="checkbox" data-id="'+c.id+'" data-key="deleted" '+(c.deleted?'checked':'')+' aria-label="Удалить канал из выходного плейлиста"></td>'+
    '<td class="actions"><button data-move="-1" data-id="'+c.id+'" title="Выше">↑</button><button data-move="1" data-id="'+c.id+'" title="Ниже">↓</button></td>';
@@ -93,6 +95,7 @@ async function load(){
  }catch(e){status('Ошибка: '+e.message)}
 }
 document.getElementById('reload').onclick=load;
+document.getElementById('add').onclick=()=>{collect();channels.push({id:'new-'+(++newCounter),title:'Новый канал',description:'',group:'',logo:'',tvg_id:'',url:'',hidden:false,deleted:false,is_new:true});render();status('Добавлен новый канал. Укажите название и URL потока, затем нажмите «Применить».')};
 document.getElementById('save').onclick=async()=>{
  collect();status('Сохраняю правки и создаю выходной M3U…');
  try{const r=await api('save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({channels})});const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка сохранения');status('Готово: '+d.output+' · каналов в плейлисте: '+d.exported+' · скрыто: '+d.hidden);
@@ -301,7 +304,7 @@ def parse_playlist(path: Path) -> tuple[list[str], list[dict]]:
         url = block[url_index].strip() if url_index is not None else ""
         title = extinf.split(",", 1)[1] if "," in extinf else ""
         tvg_id = parse_attr(extinf, "tvg-id")
-        identity = hashlib.sha1((tvg_id + "|" + url).encode("utf-8")).hexdigest()[:16]
+        identity = parse_attr(extinf, "ha-id") or hashlib.sha1((tvg_id + "|" + url).encode("utf-8")).hexdigest()[:16]
         entries.append({
             "id": identity, "title": title, "description": parse_attr(extinf, "description"),
             "group": parse_attr(extinf, "group-title"), "logo": parse_attr(extinf, "tvg-logo"),
@@ -369,10 +372,14 @@ class Handler(BaseHTTPRequestHandler):
         if path.endswith("/api/channels") or path == "/api/channels":
             try:
                 header, channels, source, output = load_channels()
-                public = [{k: c[k] for k in ("id", "title", "description", "group", "logo", "tvg_id", "hidden", "deleted")} for c in channels]
+                public = [{k: c[k] for k in ("id", "title", "description", "group", "logo", "tvg_id", "url", "hidden", "deleted")} for c in channels]
                 with SESSION_LOCK:
                     session_status = SESSION["status"]
-                return self.send_json(200, {"channels": public, "source": str(source), "output": str(output), "session": session_status})
+                with SESSION_LOCK:
+                    session_domain = SESSION["domain"]
+                    token_active = bool(SESSION["ss"])
+                    last_ok = SESSION["last_ok"]
+                return self.send_json(200, {"channels": public, "source": str(source), "output": str(output), "session": session_status, "domain": session_domain, "token_active": token_active, "last_ok": last_ok})
             except Exception as err:
                 return self.send_json(400, {"error": str(err)})
         if path.endswith("/api/health") or path == "/api/health":
@@ -414,39 +421,67 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(incoming, list):
                 raise ValueError("В запросе отсутствует список каналов")
             header, originals, source, output = load_channels()
-            by_id = {c["id"]: c for c in originals}
-            edits = read_edits()
-            order = []
+            old_by_id = {c["id"]: c for c in originals}
+            edited, seen, deleted_count = [], set(), 0
             for item in incoming:
-                if not isinstance(item, dict) or item.get("id") not in by_id:
+                if not isinstance(item, dict):
                     continue
-                cid = item["id"]; order.append(cid)
-                edit = {}
-                for key in ("title", "description", "group", "logo", "tvg_id"):
-                    value = item.get(key, by_id[cid][key])
-                    if not isinstance(value, str) or len(value) > 2000:
+                cid = str(item.get("id") or "")
+                old = old_by_id.get(cid, {})
+                is_new = bool(item.get("is_new")) or cid.startswith("new-")
+                if not old and not is_new:
+                    continue
+                if cid in seen:
+                    raise ValueError("Повторяется идентификатор канала")
+                seen.add(cid)
+                channel = dict(old)
+                if is_new:
+                    channel = {"id": uuid.uuid4().hex[:16], "block": ["#EXTINF:-1,Новый канал"], "url_index": None}
+                for key in ("title", "description", "group", "logo", "tvg_id", "url"):
+                    value = item.get(key, old.get(key, ""))
+                    if not isinstance(value, str) or len(value) > 4000:
                         raise ValueError("Некорректное значение поля " + key)
-                    edit[key] = value
-                edit["hidden"] = bool(item.get("hidden", False))
-                edit["deleted"] = bool(item.get("deleted", False))
-                edits[cid] = edit
+                    channel[key] = value.strip() if key == "url" else value
+                channel["hidden"] = bool(item.get("hidden", False))
+                channel["deleted"] = bool(item.get("deleted", False))
+                if channel["deleted"]:
+                    deleted_count += 1
+                    continue
+                block = list(channel.get("block") or ["#EXTINF:-1,"])
+                extinf = set_attr(block[0], "ha-id", channel["id"])
+                for attr, key in (("tvg-id", "tvg_id"), ("tvg-logo", "logo"), ("group-title", "group"), ("description", "description")):
+                    extinf = set_attr(extinf, attr, channel[key]) if channel[key] else re.sub(r'(?<!\S)' + re.escape(attr) + r'="[^"]*"\s*', "", extinf)
+                block[0] = set_title(extinf, channel["title"])
+                url_index = channel.get("url_index")
+                if url_index is not None and url_index < len(block):
+                    block[url_index] = channel["url"]
+                elif channel["url"]:
+                    block.append(channel["url"])
+                channel["block"] = block
+                edited.append(channel)
+            new_edits = {c["id"]: {"hidden": True} for c in edited if c.get("hidden")}
+            new_edits["__order__"] = [c["id"] for c in edited]
+            source.parent.mkdir(parents=True, exist_ok=True)
+            backup = source.with_suffix(source.suffix + ".bak")
+            if source.exists():
+                shutil.copy2(source, backup)
+            source_lines = list(header) or ["#EXTM3U"]
+            for channel in edited:
+                source_lines.extend(channel["block"])
+            tmp = source.with_suffix(source.suffix + ".tmp")
+            tmp.write_text("\n".join(source_lines).rstrip() + "\n", encoding="utf-8")
+            tmp.replace(source)
             EDITS_FILE.parent.mkdir(parents=True, exist_ok=True)
-            EDITS_FILE.write_text(json.dumps(edits, ensure_ascii=False, indent=2), encoding="utf-8")
-            for c in originals:
-                saved = edits.get(c["id"], {})
-                for key in ("title", "description", "group", "logo", "tvg_id", "hidden"):
-                    if key in saved: c[key] = saved[key]
-            # Order is stored as a separate list; unknown/new channels are appended later.
-            edits["__order__"] = order
-            EDITS_FILE.write_text(json.dumps(edits, ensure_ascii=False, indent=2), encoding="utf-8")
-            rank = {cid: n for n, cid in enumerate(order)}
-            originals.sort(key=lambda c: rank.get(c["id"], len(rank)))
+            EDITS_FILE.write_text(json.dumps(new_edits, ensure_ascii=False, indent=2), encoding="utf-8")
+            fresh_header, fresh_channels = parse_playlist(source)
+            for channel in fresh_channels:
+                channel["hidden"] = bool(new_edits.get(channel["id"], {}).get("hidden", False))
             with SESSION_LOCK:
                 active_token, active_domain = SESSION["ss"], SESSION["domain"]
-            exported, hidden = export_playlist(header, originals, output, active_domain if active_token else None, active_token)
-            return self.send_json(200, {"ok": True, "output": str(output), "exported": exported, "hidden": hidden})
+            exported, hidden = export_playlist(fresh_header, fresh_channels, output, active_domain if active_token else None, active_token)
+            return self.send_json(200, {"ok": True, "source": str(source), "backup": str(backup) if backup.exists() else "не создавалась (исходник отсутствовал)", "output": str(output), "exported": exported, "hidden": hidden, "deleted": deleted_count})
         except Exception as err:
-            LOG.exception("Failed to save playlist")
+            LOG.exception("Failed to apply playlist changes")
             return self.send_json(400, {"error": str(err)})
 
 def main():
