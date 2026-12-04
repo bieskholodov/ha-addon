@@ -7,6 +7,12 @@ import json
 import logging
 import os
 import re
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import http.cookiejar
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -17,6 +23,14 @@ OPTIONS_FILE = DATA_DIR / "options.json"
 EDITS_FILE = DATA_DIR / "channel_edits.json"
 SHARE_DIR = Path("/share")
 PORT = int(os.environ.get("PORT", "8099"))
+SESSION = {"ss": None, "domain": "iptv-live.idc.md", "status": "Ожидание авторизации", "last_ok": None}
+SESSION_LOCK = threading.RLock()
+SESSION_OPENER = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+SESSION_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36",
+    "Referer": "https://idc.md",
+    "Origin": "https://idc.md",
+}
 
 INDEX_HTML = r"""<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -32,7 +46,7 @@ input{min-width:120px;width:100%}button{cursor:pointer;background:#263449}button
 .tablewrap{overflow:auto;border:1px solid var(--line);border-radius:10px}table{border-collapse:collapse;width:100%;min-width:1100px;background:var(--panel)}th,td{padding:9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}th{position:sticky;top:0;background:#172033;z-index:1;font-size:12px;color:#cbd5e1}td.num{width:44px;color:var(--muted)}td.logo{width:62px}td.logo img{width:42px;height:30px;object-fit:contain}td input{min-width:100px}td input.title{min-width:180px}td input.desc{min-width:180px}td input.group{min-width:130px}td input.logo-url{min-width:170px}.actions{white-space:nowrap}.actions button{padding:5px 8px;margin:1px}.hiddenrow{opacity:.55}.check{text-align:center}.check input{width:auto;min-width:auto}
 @media(max-width:650px){main{padding:10px}header{padding:16px}}
 </style></head><body>
-<header><h1>IDC IPTV Editor</h1><div class="muted">Редактирование локального M3U · исходный файл не изменяется</div></header>
+<header><h1>IDC IPTV Editor</h1><div class="muted">Сессия IDC поддерживается автоматически · исходный M3U не изменяется</div></header>
 <main><div class="toolbar"><input id="search" placeholder="Поиск по названию, группе, описанию…"><button id="reload">Перечитать исходный файл</button><button class="primary" id="save">Сохранить готовый M3U</button></div>
 <div id="status">Загрузка каналов…</div><div class="tablewrap"><table><thead><tr><th>№</th><th>Логотип</th><th>Название</th><th>Описание</th><th>Группа</th><th>tvg-id</th><th>Скрыть</th><th>Порядок</th></tr></thead><tbody id="rows"></tbody></table></div>
 <p class="muted">Правки сохраняются отдельно. Скрытые каналы не попадут в итоговый M3U. Перетаскивание не требуется — используйте стрелки порядка.</p></main>
@@ -73,7 +87,7 @@ document.getElementById('search').addEventListener('input',render);
 async function load(){
  status('Читаю исходный плейлист…');
  try{const r=await api('channels');const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка загрузки');
- channels=d.channels;sourceInfo=d;render();status('Каналов: '+channels.length+' · источник: '+d.source+' · результат: '+d.output);
+ channels=d.channels;sourceInfo=d;render();status('IDC: '+(d.session||'статус неизвестен')+' · каналов: '+channels.length+' · источник: '+d.source+' · результат: '+d.output);
  }catch(e){status('Ошибка: '+e.message)}
 }
 document.getElementById('reload').onclick=load;
@@ -115,6 +129,108 @@ def read_edits() -> dict:
         return data if isinstance(data, dict) else {}
     except (OSError, json.JSONDecodeError):
         return {}
+
+def http_text(url: str, timeout: int = 15) -> tuple[int, str, str]:
+    req = urllib.request.Request(url, headers=SESSION_HEADERS)
+    try:
+        with SESSION_OPENER.open(req, timeout=timeout) as response:
+            return response.status, response.geturl(), response.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as err:
+        return err.code, err.geturl(), err.read().decode("utf-8", errors="replace")
+
+def idc_login_and_get_token() -> tuple[str, str]:
+    opts = read_options()
+    host = str(opts.get("host") or "iptvn.idc.md").strip().removeprefix("https://").removeprefix("http://").strip("/")
+    login = str(opts.get("login") or "").strip()
+    password = str(opts.get("password") or "")
+    if not login or not password:
+        raise RuntimeError("Укажите логин и пароль IDC в настройках аддона")
+    query = urllib.parse.urlencode({"login": login, "pass": password, "settings": "all"})
+    status, _, login_text = http_text(f"https://{host}/api/json/login?{query}")
+    if status != 200:
+        raise RuntimeError(f"IDC login вернул HTTP {status}")
+    try:
+        data = json.loads(login_text)
+    except json.JSONDecodeError:
+        data = {}
+    sid = data.get("sid") or data.get("SSID") or data.get("token") if isinstance(data, dict) else None
+    if not sid:
+        match = re.search(r'"(?:sid|SSID|token)"\s*:\s*"([a-f0-9]{32})"', login_text, re.I)
+        sid = match.group(1) if match else None
+    if not sid:
+        raise RuntimeError("IDC API не вернул токен сессии")
+    domains = re.findall(r"(iptv-[a-z0-9-]+\.idc\.md)", login_text, re.I)
+    stream_domains = [d for d in domains if not d.lower().startswith("iptvn.")]
+    domain = stream_domains[0] if stream_domains else "iptv-live.idc.md"
+    query = urllib.parse.urlencode({"SSID": sid, "cid": "2"})
+    status, _, url_text = http_text(f"https://{host}/api/json/get_url?{query}")
+    if status != 200:
+        raise RuntimeError(f"IDC get_url вернул HTTP {status}")
+    match = re.search(r"ticket=([^&\"':+\s]+)", url_text)
+    if not match:
+        raise RuntimeError("В ответе IDC get_url не найден ticket")
+    ticket = urllib.parse.quote(urllib.parse.unquote(match.group(1)), safe="")
+    index_url = f"https://{domain}/hls/2/index.m3u8?ticket={ticket}"
+    status, final_url, body = http_text(index_url)
+    if status != 200:
+        raise RuntimeError(f"Получение index.m3u8 вернуло HTTP {status}")
+    match = re.search(r"[?&]ss=([a-f0-9]{32})", final_url + "\\n" + body, re.I)
+    if not match:
+        raise RuntimeError("Не удалось получить ss из index.m3u8")
+    return match.group(1), domain
+
+def idc_token_alive(domain: str, token: str) -> bool:
+    url = f"https://{domain}/hls/2/live1.m3u8?ss={urllib.parse.quote(token, safe='')}"
+    status, _, body = http_text(url, timeout=8)
+    return status == 200 and "#EXTM3U" in body
+
+def rewrite_stream_url(url: str, domain: str, token: str) -> str:
+    parsed = urllib.parse.urlsplit(url)
+    if not parsed.hostname or not parsed.hostname.lower().endswith(".idc.md"):
+        return url
+    if not re.fullmatch(r"/hls/[^/]+/(?:live1\\.m3u8|index\\.m3u8)", parsed.path):
+        return url
+    query = [(k, v) for k, v in urllib.parse.parse_qsl(parsed.query, keep_blank_values=True) if k.lower() != "ss"]
+    query.append(("ss", token))
+    return urllib.parse.urlunsplit((parsed.scheme or "https", domain, parsed.path, urllib.parse.urlencode(query), parsed.fragment))
+
+def rebuild_output() -> tuple[int, int]:
+    header, channels, source, output = load_channels()
+    with SESSION_LOCK:
+        token, domain = SESSION["ss"], SESSION["domain"]
+    exported, hidden = export_playlist(header, channels, output, domain if token else None, token)
+    return exported, hidden
+
+def session_worker():
+    while True:
+        opts = read_options()
+        try:
+            with SESSION_LOCK:
+                token, domain = SESSION["ss"], SESSION["domain"]
+            if token and domain and idc_token_alive(domain, token):
+                with SESSION_LOCK:
+                    SESSION["status"] = "Активна"
+                    SESSION["last_ok"] = time.strftime("%Y-%m-%d %H:%M:%S")
+                rebuild_output()
+            else:
+                new_token, new_domain = idc_login_and_get_token()
+                if not idc_token_alive(new_domain, new_token):
+                    raise RuntimeError("Новый токен IDC не прошёл проверку live1.m3u8")
+                with SESSION_LOCK:
+                    SESSION["ss"], SESSION["domain"] = new_token, new_domain
+                    SESSION["status"] = "Активна, токен обновлён"
+                    SESSION["last_ok"] = time.strftime("%Y-%m-%d %H:%M:%S")
+                rebuild_output()
+                LOG.info("IDC session active; stream domain %s; playlist refreshed", new_domain)
+        except Exception as err:
+            with SESSION_LOCK:
+                SESSION["status"] = "Ошибка сессии: " + str(err)
+            LOG.warning("IDC session maintenance failed: %s", err)
+        try:
+            delay = max(30, min(3600, int(opts.get("interval", 60)))
+        except (TypeError, ValueError):
+            delay = 60
+        time.sleep(delay)
 
 def parse_attr(extinf: str, name: str) -> str:
     match = re.search(r'(?:^|\s)' + re.escape(name) + r'="([^"]*)"', extinf, re.IGNORECASE)
@@ -183,11 +299,18 @@ def load_channels() -> tuple[list[str], list[dict], Path, Path]:
         entries.sort(key=lambda channel: rank.get(channel["id"], len(rank)))
     return header, entries, source, output
 
-def export_playlist(header: list[str], channels: list[dict], output: Path) -> tuple[int, int]:
+def export_playlist(header: list[str], channels: list[dict], output: Path, domain: str | None = None, token: str | None = None) -> tuple[int, int]:
     visible = [c for c in channels if not c.get("hidden")]
     lines = list(header) or ["#EXTM3U"]
     for c in visible:
         block = list(c["block"])
+        if domain and token:
+            for line_no, line in enumerate(block):
+                stripped_url = line.strip()
+                if stripped_url.startswith(("http://", "https://")):
+                    rewritten = rewrite_stream_url(stripped_url, domain, token)
+                    if rewritten != stripped_url:
+                        block[line_no] = rewritten + line[len(line.rstrip("\\r\\n")):]
         extinf = block[0]
         extinf = set_attr(extinf, "tvg-id", str(c.get("tvg_id", ""))) if c.get("tvg_id") else re.sub(r'(?<!\S)tvg-id="[^"]*"\s*', "", extinf)
         extinf = set_attr(extinf, "tvg-logo", str(c.get("logo", ""))) if c.get("logo") else re.sub(r'(?<!\S)tvg-logo="[^"]*"\s*', "", extinf)
@@ -221,7 +344,9 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 header, channels, source, output = load_channels()
                 public = [{k: c[k] for k in ("id", "title", "description", "group", "logo", "tvg_id", "hidden")} for c in channels]
-                return self.send_json(200, {"channels": public, "source": str(source), "output": str(output)})
+                with SESSION_LOCK:
+                    session_status = SESSION["status"]
+                return self.send_json(200, {"channels": public, "source": str(source), "output": str(output), "session": session_status})
             except Exception as err:
                 return self.send_json(400, {"error": str(err)})
         if path.endswith("/api/health") or path == "/api/health":
@@ -289,7 +414,9 @@ class Handler(BaseHTTPRequestHandler):
             EDITS_FILE.write_text(json.dumps(edits, ensure_ascii=False, indent=2), encoding="utf-8")
             rank = {cid: n for n, cid in enumerate(order)}
             originals.sort(key=lambda c: rank.get(c["id"], len(rank)))
-            exported, hidden = export_playlist(header, originals, output)
+            with SESSION_LOCK:
+                active_token, active_domain = SESSION["ss"], SESSION["domain"]
+            exported, hidden = export_playlist(header, originals, output, active_domain if active_token else None, active_token)
             return self.send_json(200, {"ok": True, "output": str(output), "exported": exported, "hidden": hidden})
         except Exception as err:
             LOG.exception("Failed to save playlist")
@@ -300,6 +427,7 @@ def main():
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     SHARE_DIR.mkdir(parents=True, exist_ok=True)
     LOG.info("Starting IDC IPTV Editor on port %s", PORT)
+    threading.Thread(target=session_worker, name="idc-session-maintenance", daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
 
 if __name__ == "__main__":
