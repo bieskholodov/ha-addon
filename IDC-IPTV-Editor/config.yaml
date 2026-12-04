@@ -11,6 +11,11 @@ startup: services
 boot: auto
 ingress: true
 ingress_port: 8099
+ports:
+  8099/tcp: 8099
+ports_description:
+  8099/tcp: "Web UI and local M3U playlist access"
+webui: "http://[HOST]:[PORT:8099]"
 panel_icon: mdi:playlist-edit
 panel_title: IPTV Editor
 map:
