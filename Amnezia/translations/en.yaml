@@ -1,4 +1,7 @@
 configuration:
+  username:
+    name: Admin Username
+    description: Username to log into the Web UI (default is admin)
   wg_host:
     name: External Server Host / DDNS
     description: Public static IP address or DDNS domain name that clients will use to connect from the internet.
