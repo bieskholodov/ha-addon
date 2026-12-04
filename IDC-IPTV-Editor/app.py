@@ -28,6 +28,9 @@ WWW_DIR = HA_CONFIG_DIR / "www"
 PORT = int(os.environ.get("PORT", "8099"))
 SESSION = {"ss": None, "domain": "iptv-live.idc.md", "status": "Ожидание авторизации", "last_ok": None}
 SESSION_LOCK = threading.RLock()
+SCAN_LOCK = threading.RLock()
+SCAN_STOP = threading.Event()
+SCAN_STATE = {"running": False, "start": 0, "end": 0, "current": 0, "checked": 0, "found": [], "error": None, "started_at": None, "finished_at": None}
 SESSION_OPENER = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 SESSION_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36",
@@ -52,7 +55,15 @@ input{min-width:120px;width:100%}button{cursor:pointer;background:#263449}button
 <header><h1>IDC IPTV Editor</h1><div class="muted">Исходный M3U редактируется по кнопке «Применить» · токен и домен IDC обновляются автоматически</div></header>
 <main><div class="toolbar"><input id="search" placeholder="Поиск по названию, группе, описанию…"><button id="reload">Перечитать исходный файл</button><button id="add">Добавить канал</button><button class="primary" id="save">Применить изменения</button></div>
 <div id="status">Загрузка каналов…</div><div class="tablewrap"><table><thead><tr><th>№</th><th>Логотип</th><th>Название</th><th>Описание</th><th>Группа</th><th>tvg-id</th><th>URL потока</th><th>Скрыть</th><th>Удалить</th><th>Порядок</th></tr></thead><tbody id="rows"></tbody></table></div>
-<p class="muted">«Применить» сохраняет изменения в исходный файл. Перед записью создаётся резервная копия .bak. Удалённые каналы исключаются из исходника, скрытые остаются в исходнике, но не попадают в выходной плейлист.</p></main>
+<p class="muted">«Применить» сохраняет изменения в исходный файл. Перед записью создаётся резервная копия .bak.</p>
+<section style="margin:18px 0;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--panel)">
+<h2 style="font-size:18px;margin:0 0 12px">Фоновое сканирование IDC</h2>
+<div class="toolbar"><label>С номера <input id="scanStart" type="number" min="1" max="10000" value="1" style="width:100px"></label><label>По номер <input id="scanEnd" type="number" min="1" max="10000" value="1000" style="width:100px"></label><label>Пауза, мс <input id="scanDelay" type="number" min="100" max="5000" value="300" style="width:100px"></label><button class="primary" id="scanStartBtn">Начать сканирование</button><button id="scanStopBtn" disabled>Остановить</button></div>
+<div id="scanStatus" class="muted">Сканирование не запущено</div><div style="height:8px;background:#111827;border-radius:8px;overflow:hidden;margin:8px 0 14px"><div id="scanProgress" style="height:8px;width:0%;background:var(--accent)"></div></div>
+<div class="toolbar"><strong>Найденные каналы</strong><button id="scanAddBtn" disabled>Добавить выбранные в список</button></div>
+<div class="tablewrap"><table style="min-width:600px"><thead><tr><th>Выбрать</th><th>Номер IDC</th><th>Название</th><th>Проверенный URL</th></tr></thead><tbody id="scanRows"></tbody></table></div>
+<p class="muted">Найденные каналы сначала добавляются в таблицу редактора. Чтобы записать их в исходный M3U и обновить выходной плейлист, нажмите «Применить изменения».</p>
+</section></main>
 <script>
 let channels=[]; let sourceInfo={}; let newCounter=0;
 const base=location.pathname.replace(/\/?$/,'/');
@@ -101,7 +112,31 @@ document.getElementById('save').onclick=async()=>{
  try{const r=await api('save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({channels})});const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка сохранения');status('Применено: '+d.source+' · резервная копия: '+d.backup+' · выходной файл: '+d.output+' · каналов: '+d.exported+' · скрыто: '+d.hidden+' · удалено: '+d.deleted);await load();
  }catch(e){status('Ошибка сохранения: '+e.message)}
 };
-load();
+async function refreshScan(){
+ try{
+  const r=await api('scan');const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка статуса');
+  window.__scanFound=d.found;
+  const total=Math.max(0,d.end-d.start+1),pct=total?Math.round(d.checked/total*100):0;
+  document.getElementById('scanStatus').textContent=d.running?'Проверено '+d.checked+' из '+total+' · найдено: '+d.found.length+' · текущий номер: '+d.current:(d.error?'Ошибка: '+d.error:(d.finished_at?'Завершено. Проверено: '+d.checked+' · найдено: '+d.found.length:'Сканирование не запущено'));
+  document.getElementById('scanProgress').style.width=pct+'%';
+  document.getElementById('scanStartBtn').disabled=d.running;document.getElementById('scanStopBtn').disabled=!d.running;
+  const body=document.getElementById('scanRows');body.innerHTML='';
+  d.found.forEach(c=>{const tr=document.createElement('tr');tr.innerHTML='<td class="check"><input type="checkbox" class="scanPick" data-cid="'+c.cid+'" checked></td><td>'+c.cid+'</td><td>'+esc(c.title)+'</td><td style="max-width:380px;overflow-wrap:anywhere">'+esc(c.url)+'</td>';body.appendChild(tr)});
+  document.getElementById('scanAddBtn').disabled=!d.found.length;
+ }catch(e){document.getElementById('scanStatus').textContent='Ошибка: '+e.message}
+}
+document.getElementById('scanStartBtn').onclick=async()=>{
+ const start=Number(document.getElementById('scanStart').value),end=Number(document.getElementById('scanEnd').value),delay=Number(document.getElementById('scanDelay').value);
+ try{const r=await api('scan/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({start,end,delay})});const d=await r.json();if(!r.ok)throw Error(d.error||'Не удалось запустить');await refreshScan()}catch(e){document.getElementById('scanStatus').textContent='Ошибка запуска: '+e.message}
+};
+document.getElementById('scanStopBtn').onclick=async()=>{await api('scan/stop',{method:'POST'});await refreshScan()};
+document.getElementById('scanAddBtn').onclick=()=>{
+ collect();const ids=[...document.querySelectorAll('.scanPick:checked')].map(x=>Number(x.dataset.cid));
+ const selected=window.__scanFound||[];let count=0;
+ ids.forEach(cid=>{const c=selected.find(x=>x.cid===cid);if(!c)return;const exists=channels.some(x=>x.url===c.url||x.tvg_id==='idc-'+cid);if(exists)return;channels.push({id:'new-scan-'+cid+'-'+(++newCounter),title:c.title,description:'Найдено сканированием IDC',group:'',logo:'',tvg_id:'idc-'+cid,url:c.url,hidden:false,deleted:false,is_new:true});count++});
+ render();status('Добавлено из сканирования: '+count+'. Для записи в исходный M3U нажмите «Применить изменения».');
+};
+setInterval(refreshScan,1200);refreshScan();load();
 </script></body></html>"""
 
 def read_options() -> dict:
@@ -261,6 +296,44 @@ def session_worker():
             delay = 60
         time.sleep(delay)
 
+def scan_worker(start: int, end: int, delay: float) -> None:
+    try:
+        _, existing, _, _ = load_channels()
+        known = set()
+        for channel in existing:
+            match = re.search(r"/hls/(\d+)/live1\.m3u8", channel.get("url", ""))
+            if match:
+                known.add(int(match.group(1)))
+        for cid in range(start, end + 1):
+            if SCAN_STOP.is_set():
+                break
+            with SESSION_LOCK:
+                token, domain = SESSION["ss"], SESSION["domain"]
+            if not token or not domain:
+                raise RuntimeError("Нет активной сессии IDC. Дождитесь авторизации и запустите сканирование снова.")
+            url = "https://" + domain + "/hls/" + str(cid) + "/live1.m3u8?ss=" + urllib.parse.quote(token, safe="")
+            if cid not in known:
+                try:
+                    status, final_url, body = http_text(url, timeout=7)
+                    if status == 200 and "#EXTM3U" in body:
+                        found_url = final_url if final_url.startswith("https://") else url
+                        with SCAN_LOCK:
+                            SCAN_STATE["found"].append({"cid": cid, "title": "IDC канал " + str(cid), "url": found_url})
+                except Exception as err:
+                    LOG.debug("IDC scan channel %s failed: %s", cid, err)
+            with SCAN_LOCK:
+                SCAN_STATE["current"] = cid
+                SCAN_STATE["checked"] += 1
+            if delay and cid < end:
+                SCAN_STOP.wait(delay)
+    except Exception as err:
+        with SCAN_LOCK:
+            SCAN_STATE["error"] = str(err)
+    finally:
+        with SCAN_LOCK:
+            SCAN_STATE["running"] = False
+            SCAN_STATE["finished_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+
 def parse_attr(extinf: str, name: str) -> str:
     match = re.search(r'(?:^|\s)' + re.escape(name) + r'="([^"]*)"', extinf, re.IGNORECASE)
     return match.group(1) if match else ""
@@ -382,6 +455,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"channels": public, "source": str(source), "output": str(output), "session": session_status, "domain": session_domain, "token_active": token_active, "last_ok": last_ok})
             except Exception as err:
                 return self.send_json(400, {"error": str(err)})
+        if path.endswith("/api/scan") or path == "/api/scan":
+            with SCAN_LOCK:
+                snapshot = dict(SCAN_STATE)
+                snapshot["found"] = list(SCAN_STATE["found"])
+            return self.send_json(200, snapshot)
         if path.endswith("/api/health") or path == "/api/health":
             return self.send_json(200, {"ok": True})
         if path.endswith("/playlist.m3u"):
@@ -410,6 +488,28 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path.rstrip("/")
+        if path.endswith("/api/scan/start") or path == "/api/scan/start":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                payload = json.loads(self.rfile.read(length) or b"{}")
+                start, end = int(payload.get("start", 1)), int(payload.get("end", 1000))
+                delay = int(payload.get("delay", 300))
+                if start < 1 or end < start or end > 10000 or end - start > 9999:
+                    raise ValueError("Диапазон должен быть от 1 до 10000, максимум 10000 номеров")
+                if delay < 100 or delay > 5000:
+                    raise ValueError("Пауза должна быть от 100 до 5000 мс")
+                with SCAN_LOCK:
+                    if SCAN_STATE["running"]:
+                        raise ValueError("Сканирование уже выполняется")
+                    SCAN_STOP.clear()
+                    SCAN_STATE.update({"running": True, "start": start, "end": end, "current": start, "checked": 0, "found": [], "error": None, "started_at": time.strftime("%Y-%m-%d %H:%M:%S"), "finished_at": None})
+                threading.Thread(target=scan_worker, args=(start, end, delay / 1000), daemon=True).start()
+                return self.send_json(202, {"ok": True})
+            except Exception as err:
+                return self.send_json(400, {"error": str(err)})
+        if path.endswith("/api/scan/stop") or path == "/api/scan/stop":
+            SCAN_STOP.set()
+            return self.send_json(200, {"ok": True})
         if not (path.endswith("/api/save") or path == "/api/save"):
             return self.send_json(404, {"error": "Неизвестный API endpoint"})
         try:
