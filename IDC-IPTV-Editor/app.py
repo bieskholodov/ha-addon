@@ -393,6 +393,7 @@ function updateAllListCollapses(){
 }
 function setListCollapsed(key,storageKey){
  listCollapseState[key]=!listCollapseState[key];
+ if(key==='channels')channelsCollapsed=listCollapseState.channels;
  localStorage.setItem(storageKey,listCollapseState[key]?'1':'0');
  updateAllListCollapses();
 }
