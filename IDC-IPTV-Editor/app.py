@@ -202,9 +202,9 @@ td.logo .logo-tools .logo-upload{
 /* Встроенный просмотр каналов */
 .preview-panel{margin:0 0 16px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
 .preview-layout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(220px,1fr);gap:14px;align-items:start}
-.preview-video-wrap{background:#05070a;border-radius:8px;overflow:hidden;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center}
+.preview-video-wrap{position:relative;background:#05070a;border-radius:8px;overflow:hidden;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center}
 #previewVideo{display:block;width:100%;height:100%;max-height:58vh;background:#05070a;object-fit:contain}
-.preview-placeholder{color:#aab4c2;text-align:center;padding:18px}.preview-info{min-width:0}.preview-title{font-size:18px;font-weight:700;margin:0 0 8px;overflow-wrap:anywhere}
+.preview-placeholder{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#aab4c2;text-align:center;padding:18px;pointer-events:none}.preview-info{min-width:0}.preview-title{font-size:18px;font-weight:700;margin:0 0 8px;overflow-wrap:anywhere}
 .preview-url{font-size:12px;color:var(--muted);overflow-wrap:anywhere;max-height:72px;overflow:auto}.preview-controls{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .preview-controls button{min-width:76px}.preview-error{color:#ff9b9b;font-size:13px;min-height:36px}.preview-btn{white-space:nowrap}.actions .preview-btn{font-size:12px;padding:5px 7px}
 @media(max-width:720px){.preview-layout{grid-template-columns:1fr}#previewVideo{max-height:42vh}}
