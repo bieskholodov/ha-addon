@@ -228,8 +228,8 @@ td.logo .logo-tools .logo-upload{
 <h2 style="font-size:18px;margin:0 0 12px">Фоновое сканирование IDC</h2>
 <div class="toolbar"><label>С номера <input id="scanStart" type="number" min="1" max="10000" value="1" style="width:100px"></label><label>По номер <input id="scanEnd" type="number" min="1" max="10000" value="1000" style="width:100px"></label><label>Пауза, мс <input id="scanDelay" type="number" min="100" max="5000" value="300" style="width:100px"></label><button class="primary" id="scanStartBtn">Начать сканирование</button><button id="scanStopBtn" disabled>Остановить</button></div>
 <div id="scanStatus" class="muted">Сканирование не запущено</div><div style="height:8px;background:#111827;border-radius:8px;overflow:hidden;margin:8px 0 14px"><div id="scanProgress" style="height:8px;width:0%;background:var(--accent)"></div></div>
-<div class="toolbar"><strong>Найденные каналы</strong><button id="scanNamesSaveBtn">Сохранить названия</button><button id="scanAddBtn" disabled>Добавить выбранные в список</button></div><p class="muted">Названия можно исправить в таблице и сохранить для следующих сканирований.</p>
-<div class="tablewrap"><table style="min-width:600px"><thead><tr><th>Выбрать</th><th>Номер IDC</th><th>Логотип</th><th>Название</th><th>Проверенный URL</th></tr></thead><tbody id="scanRows"></tbody></table></div>
+<div class="toolbar"><strong>Найденные каналы</strong><button type="button" id="toggleScanRowsBtn" aria-expanded="true">Свернуть найденные каналы</button><button id="scanNamesSaveBtn">Сохранить названия</button><button id="scanAddBtn" disabled>Добавить выбранные в список</button></div><p class="muted">Названия можно исправить в таблице и сохранить для следующих сканирований.</p>
+<div id="scanRowsWrap" class="tablewrap"><table style="min-width:600px"><thead><tr><th>Выбрать</th><th>Номер IDC</th><th>Логотип</th><th>Название</th><th>Проверенный URL</th></tr></thead><tbody id="scanRows"></tbody></table></div>
 <p class="muted">Найденные каналы сначала добавляются в таблицу редактора. Чтобы записать их в исходный M3U и обновить выходной плейлист, нажмите «Применить изменения».</p>
 </section>
 <section style="margin:18px 0;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--panel)">
@@ -251,8 +251,8 @@ td.logo .logo-tools .logo-upload{
 <p class="muted">Автоудаление включается отдельно. Выберите, какие ошибки считать основанием для удаления: 401/403, HTTP 5xx и сетевые сбои/тайм-ауты. Для выбранных типов ошибка должна повториться 3–5 полных сканирований подряд. Эти ошибки могут быть временными или связаны с авторизацией, поэтому включайте их осознанно. HTTP 200/206 сбрасывает счётчик. Перед удалением создаётся резервная копия .bak.</p>
 <div class="toolbar"><button class="primary" id="deadStartBtn">Проверить ссылки</button><button id="deadStopBtn" disabled>Остановить</button><button id="deadDeleteBtn" disabled>Удалить выбранные проблемные каналы</button><span id="deadStatus" class="muted">Проверка не запускалась</span></div>
 <div style="height:8px;background:#111827;border-radius:8px;overflow:hidden;margin:8px 0 14px"><div id="deadProgress" style="height:8px;width:0%;background:var(--accent)"></div></div>
-<div class="toolbar"><strong>Результаты проверки</strong><label class="sort-toggle"><input type="checkbox" id="deadOnlyBad" checked> Только проблемные</label><label class="sort-toggle"><input type="checkbox" id="deadSelectAll"> Выбрать все проблемные</label></div>
-<div class="tablewrap"><table style="min-width:760px"><thead><tr><th>Выбрать</th><th>Канал</th><th>HTTP</th><th>Результат</th><th>URL</th></tr></thead><tbody id="deadRows"></tbody></table></div>
+<div class="toolbar"><strong>Результаты проверки</strong><button type="button" id="toggleDeadRowsBtn" aria-expanded="true">Свернуть результаты проверки</button><label class="sort-toggle"><input type="checkbox" id="deadOnlyBad" checked> Только проблемные</label><label class="sort-toggle"><input type="checkbox" id="deadSelectAll"> Выбрать все проблемные</label></div>
+<div id="deadRowsWrap" class="tablewrap"><table style="min-width:760px"><thead><tr><th>Выбрать</th><th>Канал</th><th>HTTP</th><th>Результат</th><th>URL</th></tr></thead><tbody id="deadRows"></tbody></table></div>
 </section></main>
 <script>
 let channels=[]; let sourceInfo={}; let newCounter=0; let scanNameDraft={}; let initialSortApplied=false;
@@ -263,6 +263,8 @@ const api=(path,opts={})=>fetch(base+'api/'+path,opts);
 const I18N={
 "Проверка мёртвых ссылок":"Dead-link checker","Проверяет URL потоков из исходного M3U. Проверка только читает ссылки и не меняет плейлист.":"Checks stream URLs from the source M3U. Scanning alone does not change the playlist.","Проверять только домены (через запятую, пусто = все)":"Only check these domains (comma-separated; blank = all)","Исключить домены":"Exclude domains","Автоскан, часов (0 = выключен)":"Auto scan interval, hours (0 = off)","Удаление проблемных ссылок":"Delete broken links","Ручное":"Manual","Автоматическое (только HTTP 404/410 и пустые URL)":"Automatic (HTTP 404/410 and empty URLs only)","Сохранить настройки проверки":"Save scan settings","Удалить выбранные проблемные каналы":"Delete selected broken channels","Выбрать все проблемные":"Select all broken","Только проблемные":"Broken only","Автоудаление затрагивает исходный M3U только для HTTP 404/410 и каналов без URL. Перед изменением создаётся резервная копия .bak. Ответы 401/403 и временные ошибки автоматически не удаляются.":"Auto-delete changes the source M3U only for HTTP 404/410 and channels without URLs. A .bak backup is created first. 401/403 and temporary errors are never auto-deleted.",
 "Свернуть список каналов":"Collapse channel list","Развернуть список каналов":"Expand channel list",
+"Свернуть найденные каналы":"Collapse found channels","Развернуть найденные каналы":"Expand found channels",
+"Свернуть результаты проверки":"Collapse scan results","Развернуть результаты проверки":"Expand scan results",
 "Управление эфиром · редактор M3U · сессия IDC":"Broadcast control · M3U editor · IDC session",
 "Настройки доступа IDC":"IDC access settings","Открыть настройки":"Open settings","Скрыть настройки":"Hide settings","Укажите данные абонента IDC. Пароль хранится в настройках аддона и не отображается повторно.":"Enter your IDC subscriber credentials. The password is stored in add-on settings and is not shown again.","Сервер IDC":"IDC server","Логин IDC":"IDC login","Пароль IDC":"IDC password","Логин":"Login","Показать пароль":"Show password","Сохранить данные IDC":"Save IDC credentials","Оставьте пустым, чтобы не менять":"Leave blank to keep the current password","Данные IDC сохранены. Обновляю сессию…":"IDC credentials saved. Refreshing session…","Сначала укажите логин и пароль IDC.":"Enter your IDC login and password first.",
 "Состояние сессии IDC":"IDC session status","Подключение…":"Connecting…","Состояние IDC":"IDC status","Домен потока":"Stream domain","Токен":"Token","Проверяется…":"Checking…","Последняя проверка":"Last check","Каналов в источнике":"Channels in source","Исходный плейлист":"Source playlist","Выходной плейлист":"Output playlist",
@@ -328,18 +330,35 @@ function setLanguage(lang){
  localStorage.setItem('idc-iptv-language',lang==='en'?'en':'ru');
  location.reload();
 }
-function updateChannelCollapse(){
- const wrap=document.getElementById('channelTableWrap');
- const button=document.getElementById('toggleChannelsBtn');
- wrap.hidden=channelsCollapsed;
- button.textContent=tr(channelsCollapsed?'Развернуть список каналов':'Свернуть список каналов');
- button.setAttribute('aria-expanded',String(!channelsCollapsed));
-}
-document.getElementById('toggleChannelsBtn').onclick=()=>{
- channelsCollapsed=!channelsCollapsed;
- localStorage.setItem('idc-channels-collapsed',channelsCollapsed?'1':'0');
- updateChannelCollapse();
+const listCollapseState={
+ channels:localStorage.getItem('idc-channels-collapsed')==='1',
+ scan:localStorage.getItem('idc-scan-rows-collapsed')==='1',
+ dead:localStorage.getItem('idc-dead-rows-collapsed')==='1'
 };
+function updateListCollapse(key,wrapId,buttonId,label){
+ const collapsed=listCollapseState[key];
+ const wrap=document.getElementById(wrapId),button=document.getElementById(buttonId);
+ wrap.hidden=collapsed;
+ button.textContent=tr(collapsed?'Развернуть '+label:'Свернуть '+label);
+ button.setAttribute('aria-expanded',String(!collapsed));
+}
+function updateAllListCollapses(){
+ updateListCollapse('channels','channelTableWrap','toggleChannelsBtn','список каналов');
+ updateListCollapse('scan','scanRowsWrap','toggleScanRowsBtn','найденные каналы');
+ updateListCollapse('dead','deadRowsWrap','toggleDeadRowsBtn','результаты проверки');
+}
+function setListCollapsed(key,storageKey){
+ listCollapseState[key]=!listCollapseState[key];
+ localStorage.setItem(storageKey,listCollapseState[key]?'1':'0');
+ updateAllListCollapses();
+}
+function updateChannelCollapse(){
+ listCollapseState.channels=channelsCollapsed;
+ updateAllListCollapses();
+}
+document.getElementById('toggleChannelsBtn').onclick=()=>setListCollapsed('channels','idc-channels-collapsed');
+document.getElementById('toggleScanRowsBtn').onclick=()=>setListCollapsed('scan','idc-scan-rows-collapsed');
+document.getElementById('toggleDeadRowsBtn').onclick=()=>setListCollapsed('dead','idc-dead-rows-collapsed');
 updateChannelCollapse();
 document.getElementById('langRu').onclick=()=>setLanguage('ru');
 document.getElementById('langEn').onclick=()=>setLanguage('en');
