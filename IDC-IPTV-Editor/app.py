@@ -243,7 +243,7 @@ td.logo .logo-tools .logo-upload{
 </section>
 <section class="preview-panel" aria-label="Просмотр каналов">
 <h2 style="font-size:18px;margin:0 0 12px">Просмотр канала</h2>
-<div class="preview-layout"><div class="preview-video-wrap"><video id="previewVideo" controls playsinline preload="none"></video><div class="preview-placeholder" id="previewPlaceholder">Выберите канал кнопкой «▶ Смотреть» в списке</div></div>
+<div class="preview-layout"><div class="preview-video-wrap"><video id="previewVideo" controls playsinline preload="none"></video><div class="preview-placeholder" id="previewPlaceholder">Выберите канал в списке</div></div>
 <div class="preview-info"><div class="preview-title" id="previewTitle">Канал не выбран</div><div class="preview-url" id="previewUrl"></div><div class="preview-controls"><button type="button" id="previewPrev">← Предыдущий</button><button type="button" id="previewNext">Следующий →</button></div><div class="preview-controls"><button type="button" id="previewHide" disabled>Скрыть канал</button><button type="button" id="previewDelete" style="background:#48252b;border-color:#87404a" disabled>Удалить канал</button><button type="button" id="previewStop">Остановить</button></div><div class="preview-error" id="previewStatus" role="status">Выбери канал для проверки.</div><p class="muted" style="font-size:12px">Скрытие исключает канал из выходного плейлиста, но сохраняет его в исходном. Удаление убирает канал из исходного плейлиста. Для сохранения нажми «Применить изменения».</p></div></div></section>
 <div class="toolbar"><input id="search" placeholder="Поиск по названию, группе, tvg-id…"><button type="button" id="toggleChannelsBtn" aria-expanded="true">Свернуть список каналов</button><label class="sort-toggle"><input type="checkbox" id="sortNumber" checked> По номеру</label><label class="sort-toggle"><input type="checkbox" id="sortName"> По названию</label><button id="reload">Перечитать исходный файл</button><button id="add">Добавить канал</button><button class="primary" id="save">Применить изменения</button><button type="button" id="clearDatabaseBtn" style="background:#48252b;border-color:#87404a">Очистить базу данных</button></div>
 <div id="status">Загрузка каналов…</div><div id="channelTableWrap" class="tablewrap"><table><thead><tr><th>№</th><th>Логотип / ссылка / файл</th><th>Название</th><th>Группа</th><th>tvg-id</th><th>URL потока</th><th>Скрыть</th><th>Удалить</th><th>Порядок</th></tr></thead><tbody id="rows"></tbody></table></div>
@@ -439,7 +439,7 @@ function render(){
    '<td>'+field(c,'title','title')+'</td><td>'+field(c,'group','group')+'</td><td>'+field(c,'tvg_id')+'</td><td>'+field(c,'url','url')+'</td>'+
    '<td class="check"><input type="checkbox" data-id="'+c.id+'" data-key="hidden" '+(c.hidden?'checked':'')+' aria-label="Скрыть канал"></td>'+
    '<td class="check"><input type="checkbox" data-id="'+c.id+'" data-key="deleted" '+(c.deleted?'checked':'')+' aria-label="Удалить канал из выходного плейлиста"></td>'+
-    '<td class="actions"><button type="button" class="preview-btn" data-preview="'+c.id+'" title="Просмотреть канал">▶ Смотреть</button><button data-move="-1" data-id="'+c.id+'" title="Выше">↑</button><button data-move="1" data-id="'+c.id+'" title="Ниже">↓</button></td>';
+    '<td class="actions"><button data-move="-1" data-id="'+c.id+'" title="Выше">↑</button><button data-move="1" data-id="'+c.id+'" title="Ниже">↓</button></td>';
   tbody.appendChild(tr);
  });
  translatePage();
