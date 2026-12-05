@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import base64
 import json
 import logging
 import os
@@ -17,7 +18,7 @@ import urllib.request
 import http.cookiejar
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urljoin
 
 LOG = logging.getLogger("idc_iptv_editor")
 DATA_DIR = Path("/data")
@@ -454,11 +455,12 @@ let previewId=null, previewHls=null;
 const previewVideo=document.getElementById('previewVideo');
 function stopPreview(){if(previewHls){previewHls.destroy();previewHls=null;}previewVideo.pause();previewVideo.removeAttribute('src');previewVideo.load();previewId=null;document.getElementById('previewTitle').textContent='Канал не выбран';document.getElementById('previewUrl').textContent='';document.getElementById('previewPlaceholder').style.display='block';document.getElementById('previewDelete').disabled=true;document.getElementById('previewStatus').textContent='Просмотр остановлен.';}
 function currentPreview(){return channels.find(c=>c.id===previewId)||null;}
-function playChannel(c){if(!c||!c.url){document.getElementById('previewStatus').textContent='У канала отсутствует URL потока.';return;}if(previewHls){previewHls.destroy();previewHls=null;}previewVideo.pause();previewVideo.removeAttribute('src');previewVideo.load();previewId=c.id;document.getElementById('previewTitle').textContent=c.title||'Без названия';document.getElementById('previewUrl').textContent=c.url;document.getElementById('previewPlaceholder').style.display='none';document.getElementById('previewDelete').disabled=false;document.getElementById('previewStatus').textContent='Подключение к потоку…';const url=c.url.trim();const start=()=>{const p=previewVideo.play();if(p&&p.catch)p.catch(()=>{document.getElementById('previewStatus').textContent='Поток загружен. Нажми ▶ в плеере, если автовоспроизведение заблокировано.';});};if(previewVideo.canPlayType('application/vnd.apple.mpegurl')){previewVideo.src=url;previewVideo.onloadedmetadata=()=>{document.getElementById('previewStatus').textContent='Видео воспроизводится.';};previewVideo.onerror=()=>{document.getElementById('previewStatus').textContent='Не удалось воспроизвести поток: формат или доступ могут быть ограничены.';};start();return;}if(/\.m3u8(?:$|[?#])/i.test(url)||/m3u8/i.test(url)){if(window.Hls&&window.Hls.isSupported()){previewHls=new Hls({enableWorker:true,lowLatencyMode:false});previewHls.loadSource(url);previewHls.attachMedia(previewVideo);previewHls.on(Hls.Events.MANIFEST_PARSED,()=>{document.getElementById('previewStatus').textContent='Поток найден, запускаю видео…';start();});previewHls.on(Hls.Events.ERROR,(_event,data)=>{if(data.fatal)document.getElementById('previewStatus').textContent='Ошибка потока: '+(data.details||data.type||'не удалось воспроизвести')+'. Проверь доступность URL и CORS.';});return;}}previewVideo.src=url;previewVideo.onerror=()=>{document.getElementById('previewStatus').textContent='Браузер не поддерживает формат потока или сервер не разрешает прямое воспроизведение (CORS/авторизация).';};previewVideo.onloadedmetadata=()=>{document.getElementById('previewStatus').textContent='Видео воспроизводится.';};start();}
+function playChannel(c){if(!c||!c.url){document.getElementById('previewStatus').textContent='У канала отсутствует URL потока.';return;}if(previewHls){previewHls.destroy();previewHls=null;}previewVideo.pause();previewVideo.removeAttribute('src');previewVideo.load();previewId=c.id;document.getElementById('previewTitle').textContent=c.title||'Без названия';try{const shown=new URL(c.url);shown.search='';document.getElementById('previewUrl').textContent=shown.origin+shown.pathname;}catch(_){document.getElementById('previewUrl').textContent='IDC stream';}document.getElementById('previewPlaceholder').style.display='none';document.getElementById('previewDelete').disabled=false;document.getElementById('previewStatus').textContent='Подключение через защищённый прокси IDC…';const url=c.url.trim();const proxied=streamProxyUrl(url);const start=()=>{const p=previewVideo.play();if(p&&p.catch)p.catch(()=>{document.getElementById('previewStatus').textContent='Поток загружен. Нажми ▶ в плеере, если автовоспроизведение заблокировано.';});};const useNative=()=>{previewVideo.src=proxied;previewVideo.onloadedmetadata=()=>{document.getElementById('previewStatus').textContent='Видео воспроизводится.';};previewVideo.onerror=()=>{document.getElementById('previewStatus').textContent='Не удалось воспроизвести поток. Проверьте активность сессии IDC и доступность канала.';};start();};if(!/\.m3u8(?:$|[?#])/i.test(url)&&!/m3u8/i.test(url)){useNative();return;}hlsReady.then(()=>{if(previewId!==c.id)return;if(window.Hls&&window.Hls.isSupported()){previewHls=new Hls({enableWorker:true,lowLatencyMode:false,manifestLoadingTimeOut:15000,levelLoadingTimeOut:15000,fragLoadingTimeOut:20000});previewHls.loadSource(proxied);previewHls.attachMedia(previewVideo);previewHls.on(Hls.Events.MANIFEST_PARSED,()=>{document.getElementById('previewStatus').textContent='Плейлист загружен, запускаю видео…';start();});previewHls.on(Hls.Events.ERROR,(_event,data)=>{if(data.fatal){document.getElementById('previewStatus').textContent='Ошибка воспроизведения: '+(data.details||data.type||'ошибка потока');previewHls.destroy();previewHls=null;}});return;}if(previewVideo.canPlayType('application/vnd.apple.mpegurl')){useNative();return;}document.getElementById('previewStatus').textContent='Этот браузер не поддерживает HLS-видео.';}).catch(err=>{document.getElementById('previewStatus').textContent='Не удалось загрузить модуль видеоплеера: '+err.message;});}
+function streamProxyUrl(url){const clean=new URL(url,window.location.href);clean.searchParams.delete('ss');clean.hash='';const bytes=new TextEncoder().encode(clean.href);let binary='';bytes.forEach(b=>binary+=String.fromCharCode(b));const encoded=btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');return './api/stream?u='+encodeURIComponent(encoded);}
 function previewStep(direction){const list=channels.filter(c=>!c.deleted&&c.url);if(!list.length){document.getElementById('previewStatus').textContent='Нет каналов для просмотра.';return;}let i=list.findIndex(c=>c.id===previewId);i=i<0?(direction>0?0:list.length-1):(i+direction+list.length)%list.length;playChannel(list[i]);}
 document.getElementById('previewPrev').addEventListener('click',()=>previewStep(-1));document.getElementById('previewNext').addEventListener('click',()=>previewStep(1));document.getElementById('previewStop').addEventListener('click',stopPreview);
 document.getElementById('previewDelete').addEventListener('click',()=>{const c=currentPreview();if(!c)return;c.deleted=true;const oldId=c.id;document.querySelectorAll('[data-id="'+oldId+'"][data-key="deleted"]').forEach(el=>el.checked=true);render();document.getElementById('previewStatus').textContent='Канал отмечен для удаления. Перехожу к следующему…';previewStep(1);});previewVideo.addEventListener('playing',()=>{document.getElementById('previewStatus').textContent='Видео воспроизводится.';});
-const hlsScript=document.createElement('script');hlsScript.src='https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';hlsScript.async=true;hlsScript.onerror=()=>{document.getElementById('previewStatus').textContent='Библиотека HLS не загрузилась; доступны только форматы браузера.';};document.head.appendChild(hlsScript);
+const hlsReady=new Promise((resolve,reject)=>{if(window.Hls){resolve();return;}const hlsScript=document.createElement('script');hlsScript.src='https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';hlsScript.async=true;hlsScript.onload=()=>window.Hls?resolve():reject(new Error('HLS.js не инициализирован'));hlsScript.onerror=()=>reject(new Error('CDN HLS.js недоступен'));document.head.appendChild(hlsScript);});
 function channelNumber(c){
  const id=String(c.tvg_id||'').trim();
  if(/^\d+$/.test(id))return Number(id);
@@ -1235,6 +1237,128 @@ def export_playlist(header: list[str], channels: list[dict], output: Path, domai
     tmp.replace(output)
     return len(visible), len(channels) - len(visible)
 
+
+
+def make_stream_proxy_url(url: str) -> str:
+    """Build a same-origin URL without exposing the IDC session token."""
+    parsed = urllib.parse.urlsplit(url.strip())
+    query = [(k, v) for k, v in urllib.parse.parse_qsl(parsed.query, keep_blank_values=True) if k.lower() != "ss"]
+    clean = urllib.parse.urlunsplit((parsed.scheme or "https", parsed.netloc, parsed.path, urllib.parse.urlencode(query), ""))
+    encoded = base64.urlsafe_b64encode(clean.encode("utf-8")).decode("ascii").rstrip("=")
+    return "/api/stream?u=" + urllib.parse.quote(encoded, safe="")
+
+def _valid_idc_stream_url(url: str, active_domain: str) -> bool:
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        host = (parsed.hostname or "").lower()
+        path = urllib.parse.unquote(parsed.path)
+        if parsed.scheme not in ("http", "https") or not host or parsed.username or parsed.password:
+            return False
+        if not (host == active_domain.lower() or host.endswith(".idc.md")):
+            return False
+        if not re.fullmatch(r"/hls/[0-9]+/[A-Za-z0-9._~!class Handler(BaseHTTPRequestHandler):'()*+,;=:@%/-]+", path):
+            return False
+        if any(part in (".", "..") for part in path.split("/")):
+            return False
+        return True
+    except Exception:
+        return False
+
+def proxy_stream_request(handler, encoded_url: str) -> None:
+    """Proxy IDC HLS playlists and media through the authenticated local server."""
+    try:
+        if not encoded_url or len(encoded_url) > 8192:
+            raise ValueError("Некорректный адрес потока")
+        padded = encoded_url + "=" * (-len(encoded_url) % 4)
+        target = base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")
+        with SESSION_LOCK:
+            token, domain = SESSION.get("ss"), str(SESSION.get("domain") or "")
+        if not token or not domain:
+            handler.send_json(503, {"error": "Сессия IDC ещё не активна. Подождите авторизации."})
+            return
+        if not _valid_idc_stream_url(target, domain):
+            handler.send_json(400, {"error": "Адрес потока не прошёл проверку безопасности"})
+            return
+        parsed = urllib.parse.urlsplit(target)
+        query = [(k, v) for k, v in urllib.parse.parse_qsl(parsed.query, keep_blank_values=True) if k.lower() != "ss"]
+        query.append(("ss", token))
+        upstream_url = urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path, urllib.parse.urlencode(query), ""))
+        headers = dict(SESSION_HEADERS)
+        headers["Accept"] = handler.headers.get("Accept", "*/*")
+        range_header = handler.headers.get("Range")
+        if range_header and re.fullmatch(r"bytes=\d*-\d*", range_header):
+            headers["Range"] = range_header
+        request = urllib.request.Request(upstream_url, headers=headers)
+        try:
+            response = urllib.request.urlopen(request, timeout=25)
+        except urllib.error.HTTPError as err:
+            response = err
+        with response:
+            final_url = response.geturl()
+            if not _valid_idc_stream_url(final_url, domain):
+                handler.send_json(502, {"error": "IDC перенаправил запрос на недопустимый адрес"})
+                return
+            status = response.status
+            content_type = response.headers.get("Content-Type", "application/octet-stream")
+            is_playlist = urllib.parse.urlsplit(final_url).path.lower().endswith(".m3u8") or "mpegurl" in content_type.lower()
+            if is_playlist and status == 200:
+                body = response.read(2 * 1024 * 1024 + 1)
+                if len(body) > 2 * 1024 * 1024:
+                    handler.send_json(502, {"error": "Плейлист IDC превышает допустимый размер"})
+                    return
+                playlist = body.decode("utf-8-sig", errors="replace")
+                def rewrite_uri(match):
+                    raw_uri = match.group(1)
+                    absolute = urljoin(final_url, raw_uri)
+                    if not _valid_idc_stream_url(absolute, domain):
+                        return match.group(0)
+                    return 'URI="' + make_stream_proxy_url(absolute) + '"'
+                rewritten_lines = []
+                for line in playlist.splitlines():
+                    stripped = line.strip()
+                    if not stripped:
+                        rewritten_lines.append(line)
+                    elif stripped.startswith("#"):
+                        rewritten_lines.append(re.sub(r'URI="([^"]+)"', rewrite_uri, line, flags=re.I))
+                    else:
+                        absolute = urljoin(final_url, stripped)
+                        rewritten_lines.append(make_stream_proxy_url(absolute) if _valid_idc_stream_url(absolute, domain) else line)
+                body = ("\n".join(rewritten_lines) + "\n").encode("utf-8")
+                handler.send_response(200)
+                handler.send_header("Content-Type", "application/vnd.apple.mpegurl; charset=utf-8")
+                handler.send_header("Content-Length", str(len(body)))
+                handler.send_header("Cache-Control", "no-store")
+                handler.send_header("Access-Control-Allow-Origin", "*")
+                handler.end_headers()
+                handler.wfile.write(body)
+                return
+            handler.send_response(status)
+            for header_name in ("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges"):
+                value = response.headers.get(header_name)
+                if value:
+                    handler.send_header(header_name, value)
+            handler.send_header("Cache-Control", "no-store")
+            handler.send_header("Access-Control-Allow-Origin", "*")
+            handler.end_headers()
+            while True:
+                chunk = response.read(64 * 1024)
+                if not chunk:
+                    break
+                handler.wfile.write(chunk)
+    except (ValueError, UnicodeError, OSError, urllib.error.URLError) as err:
+        LOG.warning("HLS proxy request failed: %s", str(err)[:240])
+        try:
+            handler.send_json(502, {"error": "Не удалось получить поток IDC: " + str(err)[:180]})
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+    except Exception as err:
+        LOG.exception("Unexpected HLS proxy error")
+        try:
+            handler.send_json(502, {"error": "Внутренняя ошибка прокси потока"})
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         LOG.info("%s - %s", self.address_string(), fmt % args)
@@ -1269,6 +1393,9 @@ class Handler(BaseHTTPRequestHandler):
         public_logo = re.search(r"/idc_logos/([a-f0-9]{64}\.(?:png|jpg|webp|gif))$", path)
         if not (public_playlist or public_logo) and not self.authorized():
             return
+        if path.endswith("/api/stream") or path == "/api/stream":
+            params = urllib.parse.parse_qs(urlparse(self.path).query)
+            return proxy_stream_request(self, (params.get("u") or [""])[0])
         logo_match = public_logo
         if logo_match:
             target = CUSTOM_LOGOS_DIR / logo_match.group(1)
