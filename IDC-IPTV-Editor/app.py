@@ -51,7 +51,7 @@ main{padding:20px;max-width:1500px;margin:auto}.toolbar{display:flex;gap:10px;fl
 input,button{font:inherit;border-radius:8px;border:1px solid var(--line);padding:9px 11px;background:#111827;color:var(--text)}
 input{min-width:120px;width:100%}.sort-toggle{display:inline-flex;align-items:center;gap:7px;padding:8px 11px;border:1px solid var(--line);border-radius:8px;background:#172033;color:#dbeafe;white-space:nowrap}.sort-toggle input{width:16px;min-width:16px;height:16px;margin:0;accent-color:#60a5fa}button{cursor:pointer;background:#263449}button.primary{background:#2563eb;border-color:#2563eb}
 #search{max-width:360px}#status{margin:8px 0 14px;color:var(--muted)}
-.tablewrap{overflow:auto;border:1px solid var(--line);border-radius:10px}table{border-collapse:collapse;width:100%;min-width:1100px;background:var(--panel)}th,td{padding:9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}th{position:sticky;top:0;background:#172033;z-index:1;font-size:12px;color:#cbd5e1}td.num{width:44px;color:var(--muted)}td.logo{width:104px;min-width:104px}td.logo img{width:84px;height:60px;object-fit:contain}td input{min-width:100px}td input.title{min-width:180px}td input.desc{min-width:180px}td input.group{min-width:130px}td input.logo-url{min-width:170px}.actions{white-space:nowrap}.actions button{padding:5px 8px;margin:1px}.hiddenrow{opacity:.55}.check{text-align:center}.check input{width:auto;min-width:auto}
+.tablewrap{overflow:auto;border:1px solid var(--line);border-radius:10px}table{border-collapse:collapse;width:100%;min-width:1100px;background:var(--panel)}th,td{padding:9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}th{position:sticky;top:0;background:#172033;z-index:1;font-size:12px;color:#cbd5e1}td.num{width:44px;color:var(--muted)}td.logo{width:124px;min-width:124px}td.logo img{width:104px;height:72px;object-fit:contain}td input{min-width:100px}td input.title{min-width:180px}td input.desc{min-width:180px}td input.group{min-width:130px}td input.logo-url{min-width:170px}.actions{white-space:nowrap}.actions button{padding:5px 8px;margin:1px}.hiddenrow{opacity:.55}.check{text-align:center}.check input{width:auto;min-width:auto}
 @media(max-width:650px){main{padding:10px}header{padding:16px}}
 
 /* IDC IPTV Studio theme */
@@ -100,7 +100,7 @@ table{background:#121c25}
 th{background:#1b2b35;color:#b8d2d7;border-bottom:1px solid #36515b}
 td{border-bottom-color:#263944}
 tbody tr:hover{background:rgba(30,95,99,.12)}
-td.logo img{width:84px;height:60px;object-fit:contain;padding:3px;border-radius:8px;background:#eaf0f1}
+td.logo img{width:104px;height:72px;object-fit:contain;padding:3px;border-radius:8px;background:#eaf0f1}
 main>section{border-color:#2b4650!important;background:linear-gradient(145deg,#14232d,#111a24)!important;border-radius:16px!important;box-shadow:0 12px 32px rgba(0,0,0,.15)}
 main>section h2{display:flex;align-items:center;gap:10px;color:#e6f6f6}
 main>section h2:before{content:"◉";display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:#123f42;color:#39d8c9;font-size:15px}
@@ -108,7 +108,7 @@ main>section h2:before{content:"◉";display:grid;place-items:center;width:30px;
 .muted{color:#91a8b0}
 @media(max-width:650px){header{padding:16px 12px}.brand-logo{width:54px;height:54px;border-radius:14px}.brand-copy h1{font-size:20px}.brand-row{gap:12px;margin-bottom:15px}main{padding:12px}}
 </style></head><body>
-<header><div class="head-inner"><div class="brand-row"><img class="brand-logo" src="logo.png" alt="IDC"><div class="brand-copy"><h1><span>IDC</span> IPTV STUDIO</h1><div class="head-sub">Управление эфиром · редактор M3U · сессия IDC</div></div></div>
+<header><div class="head-inner"><div class="brand-row"><img class="brand-logo" src="./logo.png?v=0.1.18" alt="IDC"><div class="brand-copy"><h1><span>IDC</span> IPTV STUDIO</h1><div class="head-sub">Управление эфиром · редактор M3U · сессия IDC</div></div></div>
 <section class="session-card" aria-label="Состояние сессии IDC"><div class="session-top"><span class="session-pill"><span class="session-dot"></span><span id="sessionState">Подключение…</span></span><span class="session-title">Состояние IDC</span></div>
 <div class="session-grid"><div class="session-item"><span class="session-label">Домен потока</span><span class="session-value" id="sessionDomain">—</span></div><div class="session-item"><span class="session-label">Токен</span><span class="session-value" id="sessionToken">Проверяется…</span></div><div class="session-item"><span class="session-label">Последняя проверка</span><span class="session-value" id="sessionCheck">—</span></div><div class="session-item"><span class="session-label">Каналов в источнике</span><span class="session-value" id="sessionChannels">—</span></div></div>
 <div class="session-paths"><div class="session-item"><span class="session-label">Исходный плейлист</span><span class="session-value" id="sessionSource">—</span></div><div class="session-item"><span class="session-label">Выходной плейлист</span><span class="session-value" id="sessionOutput">—</span></div></div></section></div></header>
@@ -212,7 +212,7 @@ async function refreshScan(){
   document.getElementById('scanProgress').style.width=pct+'%';
   document.getElementById('scanStartBtn').disabled=d.running;document.getElementById('scanStopBtn').disabled=!d.running;
   const body=document.getElementById('scanRows');body.innerHTML='';
-  d.found.forEach(c=>{const tr=document.createElement('tr');tr.innerHTML='<td class="check"><input type="checkbox" class="scanPick" data-cid="'+c.cid+'" checked></td><td>'+c.cid+'</td><td><img loading="lazy" src="'+esc(c.logo)+'" alt="Логотип '+c.cid+'" style="width:48px;height:32px;object-fit:contain" onerror="this.style.visibility=\'hidden\'"></td><td><input class="scanTitle" data-cid="'+c.cid+'" value="'+esc(scanNameDraft[c.cid]??c.title)+'" style="min-width:170px"></td><td style="max-width:380px;overflow-wrap:anywhere">'+esc(c.url)+'</td>';body.appendChild(tr)});
+  d.found.forEach(c=>{const tr=document.createElement('tr');tr.innerHTML='<td class="check"><input type="checkbox" class="scanPick" data-cid="'+c.cid+'" checked></td><td>'+c.cid+'</td><td><img loading="lazy" src="'+esc(c.logo)+'" alt="Логотип '+c.cid+'" style="width:72px;height:48px;object-fit:contain" onerror="this.style.visibility=\'hidden\'"></td><td><input class="scanTitle" data-cid="'+c.cid+'" value="'+esc(scanNameDraft[c.cid]??c.title)+'" style="min-width:170px"></td><td style="max-width:380px;overflow-wrap:anywhere">'+esc(c.url)+'</td>';body.appendChild(tr)});
   document.getElementById('scanAddBtn').disabled=!d.found.length;
  }catch(e){document.getElementById('scanStatus').textContent='Ошибка: '+e.message}
 }
