@@ -1,7 +1,7 @@
 name: "IDC IPTV Editor"
-version: "0.1.37"
+version: "0.1.38"
 slug: "idc_iptv_editor"
-description: "Редактор исходного M3U с применением изменений и автоматическим обновлением сессии IDC"
+description: "RU: Редактор M3U с управлением каналами, логотипами и сканированием IDC. Поддерживает актуальную сессию и автоматически формирует выходной плейлист. Интерфейс на русском и английском. EN: M3U editor with channel, logo and IDC scanning tools. Keeps the IDC session active and automatically generates the output playlist. Russian and English interface."
 url: "https://github.com/bieskholodov/ha-addon/"
 init: false
 arch:
@@ -14,7 +14,7 @@ ingress_port: 8098
 ports:
   8098/tcp: 8098
 ports_description:
-  8098/tcp: "Web UI and local M3U playlist access"
+  8098/tcp: "RU: Веб-интерфейс и локальный доступ к M3U-плейлисту. EN: Web interface and local M3U playlist access."
 webui: "http://[HOST]:[PORT:8098]"
 panel_icon: mdi:playlist-edit
 panel_title: IPTV Editor
