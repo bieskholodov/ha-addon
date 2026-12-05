@@ -58,7 +58,7 @@ input{min-width:120px;width:100%}.sort-toggle{display:inline-flex;align-items:ce
 <section class="session-card" aria-label="Состояние сессии IDC"><div class="session-top"><span class="session-pill"><span class="session-dot"></span><span id="sessionState">Подключение…</span></span><span class="session-title">Состояние IDC</span></div>
 <div class="session-grid"><div class="session-item"><span class="session-label">Домен потока</span><span class="session-value" id="sessionDomain">—</span></div><div class="session-item"><span class="session-label">Токен</span><span class="session-value" id="sessionToken">Проверяется…</span></div><div class="session-item"><span class="session-label">Последняя проверка</span><span class="session-value" id="sessionCheck">—</span></div><div class="session-item"><span class="session-label">Каналов в источнике</span><span class="session-value" id="sessionChannels">—</span></div></div>
 <div class="session-paths"><div class="session-item"><span class="session-label">Исходный плейлист</span><span class="session-value" id="sessionSource">—</span></div><div class="session-item"><span class="session-label">Выходной плейлист</span><span class="session-value" id="sessionOutput">—</span></div></div></section></div></header>
-<main><div class="toolbar"><input id="search" placeholder="Поиск по названию, группе, описанию…"><label class="sort-toggle"><input type="checkbox" id="sortNumber"> По номеру</label><label class="sort-toggle"><input type="checkbox" id="sortName"> По названию</label><button id="reload">Перечитать исходный файл</button><button id="add">Добавить канал</button><button class="primary" id="save">Применить изменения</button></div>
+<main><div class="toolbar"><input id="search" placeholder="Поиск по названию, группе, описанию…"><label class="sort-toggle"><input type="checkbox" id="sortNumber" checked> По номеру</label><label class="sort-toggle"><input type="checkbox" id="sortName"> По названию</label><button id="reload">Перечитать исходный файл</button><button id="add">Добавить канал</button><button class="primary" id="save">Применить изменения</button></div>
 <div id="status">Загрузка каналов…</div><div class="tablewrap"><table><thead><tr><th>№</th><th>Логотип</th><th>Название</th><th>Описание</th><th>Группа</th><th>tvg-id</th><th>URL потока</th><th>Скрыть</th><th>Удалить</th><th>Порядок</th></tr></thead><tbody id="rows"></tbody></table></div>
 <p class="muted">«Применить» сохраняет изменения в исходный файл. Перед записью создаётся резервная копия .bak.</p>
 <section style="margin:18px 0;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--panel)">
@@ -70,7 +70,7 @@ input{min-width:120px;width:100%}.sort-toggle{display:inline-flex;align-items:ce
 <p class="muted">Найденные каналы сначала добавляются в таблицу редактора. Чтобы записать их в исходный M3U и обновить выходной плейлист, нажмите «Применить изменения».</p>
 </section></main>
 <script>
-let channels=[]; let sourceInfo={}; let newCounter=0; let scanNameDraft={};
+let channels=[]; let sourceInfo={}; let newCounter=0; let scanNameDraft={}; let initialSortApplied=false;
 const base=location.pathname.replace(/\/?$/,'/');
 const api=(path,opts={})=>fetch(base+'api/'+path,opts);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -127,7 +127,9 @@ document.getElementById('search').addEventListener('input',render);
 async function load(){
  status('Читаю исходный плейлист…');
  try{const r=await api('channels');const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка загрузки');
- channels=d.channels;sourceInfo=d;render();
+ channels=d.channels;sourceInfo=d;
+ if(!initialSortApplied){channels.sort((a,b)=>channelNumber(a)-channelNumber(b)||String(a.title||'').localeCompare(String(b.title||''),'ru',{numeric:true,sensitivity:'base'}));document.getElementById('sortNumber').checked=true;document.getElementById('sortName').checked=false;initialSortApplied=true;}
+ render();
  const state=d.session||'Статус неизвестен';const active=state.includes('Активна');
  const stateEl=document.getElementById('sessionState');stateEl.textContent=state;
  const pill=stateEl.closest('.session-pill');pill.style.background=active?'#123b31':'#42212a';pill.style.color=active?'#86efc1':'#fda4af';pill.style.borderColor=active?'#21634f':'#7f3342';pill.querySelector('.session-dot').style.background=active?'#34d399':'#fb7185';pill.querySelector('.session-dot').style.boxShadow=active?'0 0 9px #34d399':'0 0 9px #fb7185';
