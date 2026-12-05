@@ -163,6 +163,11 @@ main>section h2:before{content:"◉";display:grid;place-items:center;width:30px;
 #channelTableWrap th:nth-child(9),#channelTableWrap td.actions{min-width:190px;white-space:nowrap;padding-right:14px!important}
 #channelTableWrap td.actions{display:table-cell}
 #channelTableWrap td.actions button{margin-right:4px}
+#channelTableWrap .drag-handle{display:inline-flex;align-items:center;justify-content:center;margin-right:5px;color:#80a8b2;cursor:grab;font-size:18px;line-height:1;user-select:none;touch-action:none}
+#channelTableWrap .drag-handle:active{cursor:grabbing}
+#channelTableWrap tr.dragging{opacity:.38}
+#channelTableWrap tr.drag-over{outline:2px dashed #24cbbb;outline-offset:-2px}
+
 
 
 
@@ -435,7 +440,7 @@ function render(){
  channels.forEach((c,i)=>{
   if(q&&!([c.title,c.group,c.tvg_id].join(' ').toLowerCase().includes(q)))return;
   const tr=document.createElement('tr'); if(c.hidden)tr.className='hiddenrow';
-  tr.innerHTML='<td class="num">'+(Number.isFinite(channelNumber(c))?channelNumber(c):i+1)+'</td><td class="logo">'+(c.logo?'<img loading="lazy" src="'+esc(c.logo)+'" onerror="this.style.visibility=\'hidden\'">':'<div class="logo-empty">Нет логотипа</div>')+'<div class="logo-tools">'+field(c,'logo','logo-url')+'<label class="logo-upload">Загрузить<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-logo-file="'+esc(c.id)+'"></label>'+(c.custom_logo?'<button type="button" class="logo-delete" data-logo-delete="'+esc(c.id)+'">Удалить</button>':'')+'</div></td>'+
+  tr.innerHTML='<td class="num"><span class="drag-handle" draggable="true" data-drag="'+esc(c.id)+'" title="Перетащить канал">⠿</span>'+(Number.isFinite(channelNumber(c))?channelNumber(c):i+1)+'</td><td class="logo">'+(c.logo?'<img loading="lazy" src="'+esc(c.logo)+'" onerror="this.style.visibility=\'hidden\'">':'<div class="logo-empty">Нет логотипа</div>')+'<div class="logo-tools">'+field(c,'logo','logo-url')+'<label class="logo-upload">Загрузить<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-logo-file="'+esc(c.id)+'"></label>'+(c.custom_logo?'<button type="button" class="logo-delete" data-logo-delete="'+esc(c.id)+'">Удалить</button>':'')+'</div></td>'+
    '<td>'+field(c,'title','title')+'</td><td>'+field(c,'group','group')+'</td><td>'+field(c,'tvg_id')+'</td><td>'+field(c,'url','url')+'</td>'+
    '<td class="check"><input type="checkbox" data-id="'+c.id+'" data-key="hidden" '+(c.hidden?'checked':'')+' aria-label="Скрыть канал"></td>'+
    '<td class="check"><input type="checkbox" data-id="'+c.id+'" data-key="deleted" '+(c.deleted?'checked':'')+' aria-label="Удалить канал из выходного плейлиста"></td>'+
@@ -453,6 +458,40 @@ function collect(){
 }
 document.getElementById('rows').addEventListener('change',e=>{const key=e.target.dataset.key;if(!key)return;const c=channels.find(x=>x.id===e.target.dataset.id);if(c)c[key]=e.target.type==='checkbox'?e.target.checked:e.target.value;if(key==='hidden'&&c){e.target.closest('tr')?.classList.toggle('hiddenrow',c.hidden);if(c.hidden&&previewId===c.id)previewStep(1);}if(key==='deleted'&&c&&c.deleted&&previewId===c.id)previewStep(1);});
 document.getElementById('rows').addEventListener('input',e=>{if(e.target.dataset.key){const c=channels.find(x=>x.id===e.target.dataset.id);if(c)c[e.target.dataset.key]=e.target.value}});
+
+ let draggedChannelId=null;
+ const channelRows=document.getElementById('rows');
+ channelRows.addEventListener('dragstart',e=>{
+  const handle=e.target.closest('[data-drag]');if(!handle)return;
+  collect();draggedChannelId=handle.dataset.drag;
+  handle.closest('tr')?.classList.add('dragging');
+  e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',draggedChannelId);
+ });
+ channelRows.addEventListener('dragover',e=>{
+  if(!draggedChannelId)return;
+  const row=e.target.closest('tr');if(!row||row.querySelector('[data-drag]')?.dataset.drag===draggedChannelId)return;
+  e.preventDefault();e.dataTransfer.dropEffect='move';
+  channelRows.querySelectorAll('tr.drag-over').forEach(x=>x.classList.remove('drag-over'));
+  row.classList.add('drag-over');
+ });
+ channelRows.addEventListener('drop',e=>{
+  if(!draggedChannelId)return;
+  const row=e.target.closest('tr');if(!row)return;
+  const targetId=row.querySelector('[data-drag]')?.dataset.drag;
+  if(!targetId||targetId===draggedChannelId)return;
+  e.preventDefault();
+  const from=channels.findIndex(x=>x.id===draggedChannelId);if(from<0)return;
+  const [moved]=channels.splice(from,1);
+  const targetIndex=channels.findIndex(x=>x.id===targetId);
+  if(targetIndex<0){channels.splice(from,0,moved);return;}
+  const rect=row.getBoundingClientRect();
+  channels.splice(targetIndex+(e.clientY>rect.top+rect.height/2?1:0),0,moved);
+  draggedChannelId=null;render();
+ });
+ channelRows.addEventListener('dragend',()=>{
+  draggedChannelId=null;
+  channelRows.querySelectorAll('tr.dragging,tr.drag-over').forEach(x=>x.classList.remove('dragging','drag-over'));
+ });
 document.getElementById('rows').addEventListener('change',async e=>{
  const file=e.target.closest('[data-logo-file]')?.files?.[0];if(!file)return;
  const id=e.target.dataset.logoFile;if(file.size>2*1024*1024){status('Логотип больше 2 МБ');e.target.value='';return;}
