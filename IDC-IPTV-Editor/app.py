@@ -431,7 +431,7 @@ function render(){
    '<td>'+field(c,'title','title')+'</td><td>'+field(c,'group','group')+'</td><td>'+field(c,'tvg_id')+'</td><td>'+field(c,'url','url')+'</td>'+
    '<td class="check"><input type="checkbox" data-id="'+c.id+'" data-key="hidden" '+(c.hidden?'checked':'')+' aria-label="Скрыть канал"></td>'+
    '<td class="check"><input type="checkbox" data-id="'+c.id+'" data-key="deleted" '+(c.deleted?'checked':'')+' aria-label="Удалить канал из выходного плейлиста"></td>'+
-    '<td class="actions"><button type="button" class="mark-hidden-btn" data-action-hidden="'+c.id+'" title="Отметить канал как скрытый">'+(c.hidden?'Показать':'Скрыть')+'</button><button type="button" class="mark-delete-btn" data-action-deleted="'+c.id+'" title="Отметить канал для удаления">'+(c.deleted?'Отменить':'Удалить')+'</button><button type="button" class="preview-btn" data-preview="'+c.id+'" title="Просмотреть канал">▶ Смотреть</button><button data-move="-1" data-id="'+c.id+'" title="Выше">↑</button><button data-move="1" data-id="'+c.id+'" title="Ниже">↓</button></td>';
+    '<td class="actions"><button type="button" class="preview-btn" data-preview="'+c.id+'" title="Просмотреть канал">▶ Смотреть</button><button data-move="-1" data-id="'+c.id+'" title="Выше">↑</button><button data-move="1" data-id="'+c.id+'" title="Ниже">↓</button></td>';
   tbody.appendChild(tr);
  });
  translatePage();
@@ -443,7 +443,7 @@ function collect(){
   c[el.dataset.key]=el.type==='checkbox'?el.checked:el.value;
  });
 }
-document.getElementById('rows').addEventListener('change',e=>{const key=e.target.dataset.key;if(!key)return;const c=channels.find(x=>x.id===e.target.dataset.id);if(c)c[key]=e.target.type==='checkbox'?e.target.checked:e.target.value;if(key==='hidden'&&c)e.target.closest('tr')?.classList.toggle('hiddenrow',c.hidden)});
+document.getElementById('rows').addEventListener('change',e=>{const key=e.target.dataset.key;if(!key)return;const c=channels.find(x=>x.id===e.target.dataset.id);if(c)c[key]=e.target.type==='checkbox'?e.target.checked:e.target.value;if(key==='hidden'&&c){e.target.closest('tr')?.classList.toggle('hiddenrow',c.hidden);if(c.hidden&&previewId===c.id)previewStep(1);}if(key==='deleted'&&c&&c.deleted&&previewId===c.id)previewStep(1);});
 document.getElementById('rows').addEventListener('input',e=>{if(e.target.dataset.key){const c=channels.find(x=>x.id===e.target.dataset.id);if(c)c[e.target.dataset.key]=e.target.value}});
 document.getElementById('rows').addEventListener('change',async e=>{
  const file=e.target.closest('[data-logo-file]')?.files?.[0];if(!file)return;
@@ -451,10 +451,6 @@ document.getElementById('rows').addEventListener('change',async e=>{
  const reader=new FileReader();reader.onload=async()=>{try{const r=await api('channel-logo/upload',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,data_url:reader.result})});const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка загрузки');const c=channels.find(x=>x.id===id);if(c){c.logo=d.logo;c.custom_logo=true;}render();status('Собственный логотип загружен. Нажмите «Применить изменения», чтобы записать его в M3U.')}catch(err){status('Ошибка загрузки логотипа: '+err.message)} };reader.readAsDataURL(file);
 });
 document.getElementById('rows').addEventListener('click',async e=>{
- const hideButton=e.target.closest('[data-action-hidden]');
- if(hideButton){collect();const c=channels.find(x=>x.id===hideButton.dataset.actionHidden);if(c){c.hidden=!c.hidden;const row=hideButton.closest('tr');const check=row?.querySelector('[data-key="hidden"]');if(check)check.checked=c.hidden;row?.classList.toggle('hiddenrow',c.hidden);hideButton.textContent=c.hidden?'Показать':'Скрыть';hideButton.title=c.hidden?'Вернуть канал в итоговый плейлист':'Отметить канал как скрытый';status(c.hidden?'Канал отмечен как скрытый. Нажмите «Применить изменения» вместе с остальными отметками.':'Скрытие отменено. Нажмите «Применить изменения» для сохранения.');}return;}
- const deleteButton=e.target.closest('[data-action-deleted]');
- if(deleteButton){collect();const c=channels.find(x=>x.id===deleteButton.dataset.actionDeleted);if(c){const wasPlaying=previewId===c.id;c.deleted=!c.deleted;const row=deleteButton.closest('tr');const check=row?.querySelector('[data-key="deleted"]');if(check)check.checked=c.deleted;deleteButton.textContent=c.deleted?'Отменить':'Удалить';deleteButton.title=c.deleted?'Отменить отметку удаления':'Отметить канал для удаления';status(c.deleted?'Канал отмечен для удаления. Нажмите «Применить изменения» вместе с остальными отметками.':'Отметка удаления отменена.');if(wasPlaying&&c.deleted)previewStep(1);}return;}
  const preview=e.target.closest('[data-preview]');if(preview){collect();const c=channels.find(x=>x.id===preview.dataset.preview);if(c)playChannel(c);return;}
  const del=e.target.closest('[data-logo-delete]');if(del){const id=del.dataset.logoDelete;try{const r=await api('channel-logo/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка удаления');const c=channels.find(x=>x.id===id);if(c){c.logo=d.logo||'';c.custom_logo=false;}render();status('Загруженный логотип удалён. Нажмите «Применить изменения», чтобы сохранить исходный логотип в M3U.')}catch(err){status('Ошибка удаления логотипа: '+err.message)}return;}
  const b=e.target.closest('[data-move]');if(!b)return;collect();
