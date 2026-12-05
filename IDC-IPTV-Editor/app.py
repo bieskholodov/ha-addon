@@ -525,10 +525,17 @@ document.getElementById('groupSelectedBtn').onclick=()=>{
  const name=groupName.trim();
  if(!name){status('Название группы не указано.');return;}
  collect();
+ const selectedSet=new Set(selectedIds);
+ const firstSelectedIndex=channels.findIndex(c=>selectedSet.has(String(c.id)));
+ const selectedChannels=channels.filter(c=>selectedSet.has(String(c.id)));
  let changed=0;
- channels.forEach(c=>{if(selectedIds.includes(String(c.id))){c.group=name;changed++;}});
+ selectedChannels.forEach(c=>{c.group=name;changed++;});
+ const beforeCount=channels.slice(0,firstSelectedIndex).filter(c=>!selectedSet.has(String(c.id))).length;
+ const remaining=channels.filter(c=>!selectedSet.has(String(c.id)));
+ remaining.splice(beforeCount,0,...selectedChannels);
+ channels=remaining;
  render();
- status('В группу «'+name+'» добавлено каналов: '+changed+'. Нажмите «Применить изменения» для сохранения.');
+ status('Выбранные каналы объединены в один блок группы «'+name+'» ('+changed+' шт.). Нажмите «Применить изменения» для сохранения.');
 };
 document.getElementById('reload').onclick=load;
 document.getElementById('add').onclick=()=>{collect();channels.push({id:'new-'+(++newCounter),title:'Новый канал',description:'',group:'',logo:'',tvg_id:'',url:'',hidden:false,deleted:false,is_new:true});render();status('Добавлен новый канал. Укажите название и URL потока, затем нажмите «Применить».')};
