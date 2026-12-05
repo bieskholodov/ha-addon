@@ -109,13 +109,14 @@ main>section h2:before{content:"◉";display:grid;place-items:center;width:30px;
 #scanProgress{background:linear-gradient(90deg,#17b7a8,#55e2cf)!important}
 .muted{color:#91a8b0}
 @media(max-width:650px){header{padding:16px 12px}.brand-logo{width:54px;height:54px;border-radius:14px}.brand-copy h1{font-size:20px}.brand-row{gap:12px;margin-bottom:15px}main{padding:12px}}
+.logo-tools{display:flex;flex-direction:column;gap:5px;margin-top:5px;min-width:150px}.logo-tools input.logo-url{width:100%;min-width:145px;font-size:12px;padding:6px 7px}.logo-upload{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:6px 8px;border:1px solid #31515a;border-radius:8px;background:#1a303a;color:#d9f4f3;font-size:12px;cursor:pointer}.logo-upload input{display:none}.logo-delete{font-size:12px;padding:5px 8px;background:#40252b;border-color:#74404a}.logo-empty{width:104px;height:72px;display:grid;place-items:center;color:#81959a;background:#172630;border-radius:8px;font-size:11px}td.logo{width:220px;min-width:220px}td.logo img{width:104px;height:72px;object-fit:contain;padding:3px;border-radius:8px;background:#eaf0f1}
 </style></head><body>
 <header><div class="head-inner"><div class="brand-row"><img class="brand-logo" src="./logo.png?v=0.1.18" alt="IDC"><div class="brand-copy"><h1><span>IDC</span> IPTV STUDIO</h1><div class="head-sub">Управление эфиром · редактор M3U · сессия IDC</div></div></div>
 <section class="session-card" aria-label="Состояние сессии IDC"><div class="session-top"><span class="session-pill"><span class="session-dot"></span><span id="sessionState">Подключение…</span></span><span class="session-title">Состояние IDC</span></div>
 <div class="session-grid"><div class="session-item"><span class="session-label">Домен потока</span><span class="session-value" id="sessionDomain">—</span></div><div class="session-item"><span class="session-label">Токен</span><span class="session-value" id="sessionToken">Проверяется…</span></div><div class="session-item"><span class="session-label">Последняя проверка</span><span class="session-value" id="sessionCheck">—</span></div><div class="session-item"><span class="session-label">Каналов в источнике</span><span class="session-value" id="sessionChannels">—</span></div></div>
 <div class="session-paths"><div class="session-item"><span class="session-label">Исходный плейлист</span><span class="session-value" id="sessionSource">—</span></div><div class="session-item"><span class="session-label">Выходной плейлист</span><span class="session-value" id="sessionOutput">—</span></div></div></section></div></header>
 <main><div class="toolbar"><input id="search" placeholder="Поиск по названию, группе, описанию…"><label class="sort-toggle"><input type="checkbox" id="sortNumber" checked> По номеру</label><label class="sort-toggle"><input type="checkbox" id="sortName"> По названию</label><button id="reload">Перечитать исходный файл</button><button id="add">Добавить канал</button><button class="primary" id="save">Применить изменения</button></div>
-<div id="status">Загрузка каналов…</div><div class="tablewrap"><table><thead><tr><th>№</th><th>Логотип</th><th>Название</th><th>Описание</th><th>Группа</th><th>tvg-id</th><th>URL потока</th><th>Скрыть</th><th>Удалить</th><th>Порядок</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div id="status">Загрузка каналов…</div><div class="tablewrap"><table><thead><tr><th>№</th><th>Логотип / ссылка / файл</th><th>Название</th><th>Описание</th><th>Группа</th><th>tvg-id</th><th>URL потока</th><th>Скрыть</th><th>Удалить</th><th>Порядок</th></tr></thead><tbody id="rows"></tbody></table></div>
 <p class="muted">«Применить» сохраняет изменения в исходный файл. Перед записью создаётся резервная копия .bak.</p>
 <section style="margin:18px 0;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--panel)">
 <h2 style="font-size:18px;margin:0 0 12px">Фоновое сканирование IDC</h2>
@@ -138,7 +139,7 @@ function render(){
  channels.forEach((c,i)=>{
   if(q&&!([c.title,c.description,c.group,c.tvg_id].join(' ').toLowerCase().includes(q)))return;
   const tr=document.createElement('tr'); if(c.hidden)tr.className='hiddenrow';
-  tr.innerHTML='<td class="num">'+(i+1)+'</td><td class="logo">'+(c.logo?'<img loading="lazy" src="'+esc(c.logo)+'" onerror="this.style.visibility=\'hidden\'">':'')+'</td>'+
+  tr.innerHTML='<td class="num">'+(i+1)+'</td><td class="logo">'+(c.logo?'<img loading="lazy" src="'+esc(c.logo)+'" onerror="this.style.visibility=\\'hidden\\'">':'<div class="logo-empty">Нет логотипа</div>')+'<div class="logo-tools">'+field(c,'logo','logo-url')+'<label class="logo-upload">Загрузить<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-logo-file="'+esc(c.id)+'"></label>'+(c.custom_logo?'<button type="button" class="logo-delete" data-logo-delete="'+esc(c.id)+'">Удалить</button>':'')+'</div></td>'+
    '<td>'+field(c,'title','title')+'</td><td>'+field(c,'description','desc')+'</td><td>'+field(c,'group','group')+'</td><td>'+field(c,'tvg_id')+'</td><td>'+field(c,'url','url')+'</td>'+
    '<td class="check"><input type="checkbox" data-id="'+c.id+'" data-key="hidden" '+(c.hidden?'checked':'')+' aria-label="Скрыть канал"></td>'+
    '<td class="check"><input type="checkbox" data-id="'+c.id+'" data-key="deleted" '+(c.deleted?'checked':'')+' aria-label="Удалить канал из выходного плейлиста"></td>'+
@@ -154,7 +155,13 @@ function collect(){
 }
 document.getElementById('rows').addEventListener('change',e=>{collect();if(e.target.dataset.key==='hidden'||e.target.dataset.key==='deleted')render()});
 document.getElementById('rows').addEventListener('input',e=>{if(e.target.dataset.key){const c=channels.find(x=>x.id===e.target.dataset.id);if(c)c[e.target.dataset.key]=e.target.value}});
-document.getElementById('rows').addEventListener('click',e=>{
+document.getElementById('rows').addEventListener('change',async e=>{
+ const file=e.target.closest('[data-logo-file]')?.files?.[0];if(!file)return;
+ const id=e.target.dataset.logoFile;if(file.size>2*1024*1024){status('Логотип больше 2 МБ');e.target.value='';return;}
+ const reader=new FileReader();reader.onload=async()=>{try{const r=await api('channel-logo/upload',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,data_url:reader.result})});const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка загрузки');const c=channels.find(x=>x.id===id);if(c){c.logo=d.logo;c.custom_logo=true;}render();status('Собственный логотип загружен. Нажмите «Применить изменения», чтобы записать его в M3U.')}catch(err){status('Ошибка загрузки логотипа: '+err.message)} };reader.readAsDataURL(file);
+});
+document.getElementById('rows').addEventListener('click',async e=>{
+ const del=e.target.closest('[data-logo-delete]');if(del){const id=del.dataset.logoDelete;try{const r=await api('channel-logo/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка удаления');const c=channels.find(x=>x.id===id);if(c){c.logo=d.logo||'';c.custom_logo=false;}render();status('Загруженный логотип удалён. Нажмите «Применить изменения», чтобы сохранить исходный логотип в M3U.')}catch(err){status('Ошибка удаления логотипа: '+err.message)}return;}
  const b=e.target.closest('[data-move]');if(!b)return;collect();
  const i=channels.findIndex(x=>x.id===b.dataset.id),j=i+Number(b.dataset.move);
  if(i<0||j<0||j>=channels.length)return;[channels[i],channels[j]]=[channels[j],channels[i]];render();
@@ -350,8 +357,8 @@ def image_payload(data_url: str) -> tuple[bytes, str]:
         raise ValueError("Размер логотипа должен быть не больше 2 МБ")
     mime, ext = match.group(1), {"jpeg": "jpg"}.get(match.group(1), match.group(1))
     signatures = {
-        "png": raw.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),
-        "jpeg": raw.startswith(b"\\xff\\xd8\\xff"),
+        "png": raw.startswith(b"\x89PNG\r\n\x1a\n"),
+        "jpeg": raw.startswith(b"\xff\xd8\xff"),
         "gif": raw.startswith((b"GIF87a", b"GIF89a")),
         "webp": len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP",
     }
@@ -666,6 +673,9 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 header, channels, source, output = load_channels()
                 public = [{k: c[k] for k in ("id", "title", "description", "group", "logo", "tvg_id", "url", "hidden", "deleted")} for c in channels]
+                custom_logos = read_custom_logos()
+                for item in public:
+                    item["custom_logo"] = bool(isinstance(custom_logos.get(item["id"]), dict) and not custom_logos[item["id"]].get("deleted"))
                 with SESSION_LOCK:
                     session_status = SESSION["status"]
                 with SESSION_LOCK:
@@ -753,7 +763,7 @@ class Handler(BaseHTTPRequestHandler):
                     (CUSTOM_LOGOS_DIR / filename).unlink(missing_ok=True)
                 item["deleted"] = True
                 write_custom_logos(logos)
-                return self.send_json(200, {"ok": True})
+                return self.send_json(200, {"ok": True, "logo": item.get("original_logo", "")})
             except Exception as err:
                 return self.send_json(400, {"error": str(err)})
         if path.endswith("/api/scan/start") or path == "/api/scan/start":
