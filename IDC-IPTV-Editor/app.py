@@ -163,10 +163,6 @@ main>section h2:before{content:"◉";display:grid;place-items:center;width:30px;
 #channelTableWrap th:nth-child(9),#channelTableWrap td.actions{min-width:190px;white-space:nowrap;padding-right:14px!important}
 #channelTableWrap td.actions{display:table-cell}
 #channelTableWrap td.actions button{margin-right:4px}
-#channelTableWrap .drag-handle{display:inline-flex;align-items:center;justify-content:center;margin-right:5px;color:#80a8b2;cursor:grab;font-size:18px;line-height:1;user-select:none;touch-action:none}
-#channelTableWrap .drag-handle:active{cursor:grabbing}
-#channelTableWrap tr.dragging{opacity:.38}
-#channelTableWrap tr.drag-over{outline:2px dashed #24cbbb;outline-offset:-2px}
 
 
 
@@ -250,8 +246,8 @@ td.logo .logo-tools .logo-upload{
 <h2 style="font-size:18px;margin:0 0 12px">Просмотр канала</h2>
 <div class="preview-layout"><div class="preview-video-wrap"><video id="previewVideo" controls playsinline preload="none"></video><div class="preview-placeholder" id="previewPlaceholder">Выберите канал в списке</div></div>
 <div class="preview-info"><div class="preview-title" id="previewTitle">Канал не выбран</div><div class="preview-url" id="previewUrl"></div><div class="preview-controls"><button type="button" id="previewPrev">← Предыдущий</button><button type="button" id="previewNext">Следующий →</button></div><div class="preview-controls"><button type="button" id="previewHide" disabled>Скрыть канал</button><button type="button" id="previewDelete" style="background:#48252b;border-color:#87404a" disabled>Удалить канал</button><button type="button" id="previewStop">Остановить</button></div><div class="preview-error" id="previewStatus" role="status">Выбери канал для проверки.</div><p class="muted" style="font-size:12px">Скрытие исключает канал из выходного плейлиста, но сохраняет его в исходном. Удаление убирает канал из исходного плейлиста. Для сохранения нажми «Применить изменения».</p></div></div></section>
-<div class="toolbar"><input id="search" placeholder="Поиск по названию, группе, tvg-id…"><button type="button" id="toggleChannelsBtn" aria-expanded="true">Свернуть список каналов</button><label class="sort-toggle"><input type="checkbox" id="sortNumber" checked> По номеру</label><label class="sort-toggle"><input type="checkbox" id="sortName"> По названию</label><button id="reload">Перечитать исходный файл</button><button id="add">Добавить канал</button><button class="primary" id="save">Применить изменения</button><button type="button" id="clearDatabaseBtn" style="background:#48252b;border-color:#87404a">Очистить базу данных</button></div>
-<div id="status">Загрузка каналов…</div><div id="channelTableWrap" class="tablewrap"><table><thead><tr><th>№</th><th>Логотип / ссылка / файл</th><th>Название</th><th>Группа</th><th>tvg-id</th><th>URL потока</th><th>Скрыть</th><th>Удалить</th><th>Порядок</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="toolbar"><input id="search" placeholder="Поиск по названию, группе, tvg-id…"><button type="button" id="toggleChannelsBtn" aria-expanded="true">Свернуть список каналов</button><label class="sort-toggle"><input type="checkbox" id="sortNumber" checked> По номеру</label><label class="sort-toggle"><input type="checkbox" id="sortName"> По названию</label><button id="reload">Перечитать исходный файл</button><button id="add">Добавить канал</button><button type="button" id="groupSelectedBtn">Сгруппировать</button><button class="primary" id="save">Применить изменения</button><button type="button" id="clearDatabaseBtn" style="background:#48252b;border-color:#87404a">Очистить базу данных</button></div>
+<div id="status">Загрузка каналов…</div><div id="channelTableWrap" class="tablewrap"><table><thead><tr><th>Выбрать / №</th><th>Логотип / ссылка / файл</th><th>Название</th><th>Группа</th><th>tvg-id</th><th>URL потока</th><th>Скрыть</th><th>Удалить</th><th>Порядок</th></tr></thead><tbody id="rows"></tbody></table></div>
 <p class="muted">«Применить» сохраняет изменения в исходный файл. Перед записью создаётся резервная копия .bak.</p>
 <section style="margin:18px 0;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--panel)">
 <h2 style="font-size:18px;margin:0 0 12px">Фоновое сканирование IDC</h2>
@@ -440,7 +436,7 @@ function render(){
  channels.forEach((c,i)=>{
   if(q&&!([c.title,c.group,c.tvg_id].join(' ').toLowerCase().includes(q)))return;
   const tr=document.createElement('tr'); if(c.hidden)tr.className='hiddenrow';
-  tr.innerHTML='<td class="num"><span class="drag-handle" draggable="true" data-drag="'+esc(c.id)+'" title="Перетащить канал">⠿</span>'+(Number.isFinite(channelNumber(c))?channelNumber(c):i+1)+'</td><td class="logo">'+(c.logo?'<img loading="lazy" src="'+esc(c.logo)+'" onerror="this.style.visibility=\'hidden\'">':'<div class="logo-empty">Нет логотипа</div>')+'<div class="logo-tools">'+field(c,'logo','logo-url')+'<label class="logo-upload">Загрузить<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-logo-file="'+esc(c.id)+'"></label>'+(c.custom_logo?'<button type="button" class="logo-delete" data-logo-delete="'+esc(c.id)+'">Удалить</button>':'')+'</div></td>'+
+  tr.innerHTML='<td class="num"><label style="display:flex;align-items:center;gap:7px"><input type="checkbox" class="group-pick" data-id="'+esc(c.id)+'" aria-label="Выбрать для группировки" style="width:auto;min-width:16px;margin:0"><span>'+(Number.isFinite(channelNumber(c))?channelNumber(c):i+1)+'</span></label></td><td class="logo">'+(c.logo?'<img loading="lazy" src="'+esc(c.logo)+'" onerror="this.style.visibility=\'hidden\'">':'<div class="logo-empty">Нет логотипа</div>')+'<div class="logo-tools">'+field(c,'logo','logo-url')+'<label class="logo-upload">Загрузить<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-logo-file="'+esc(c.id)+'"></label>'+(c.custom_logo?'<button type="button" class="logo-delete" data-logo-delete="'+esc(c.id)+'">Удалить</button>':'')+'</div></td>'+
    '<td>'+field(c,'title','title')+'</td><td>'+field(c,'group','group')+'</td><td>'+field(c,'tvg_id')+'</td><td>'+field(c,'url','url')+'</td>'+
    '<td class="check"><input type="checkbox" data-id="'+c.id+'" data-key="hidden" '+(c.hidden?'checked':'')+' aria-label="Скрыть канал"></td>'+
    '<td class="check"><input type="checkbox" data-id="'+c.id+'" data-key="deleted" '+(c.deleted?'checked':'')+' aria-label="Удалить канал из выходного плейлиста"></td>'+
@@ -459,39 +455,6 @@ function collect(){
 document.getElementById('rows').addEventListener('change',e=>{const key=e.target.dataset.key;if(!key)return;const c=channels.find(x=>x.id===e.target.dataset.id);if(c)c[key]=e.target.type==='checkbox'?e.target.checked:e.target.value;if(key==='hidden'&&c){e.target.closest('tr')?.classList.toggle('hiddenrow',c.hidden);if(c.hidden&&previewId===c.id)previewStep(1);}if(key==='deleted'&&c&&c.deleted&&previewId===c.id)previewStep(1);});
 document.getElementById('rows').addEventListener('input',e=>{if(e.target.dataset.key){const c=channels.find(x=>x.id===e.target.dataset.id);if(c)c[e.target.dataset.key]=e.target.value}});
 
- let draggedChannelId=null;
- const channelRows=document.getElementById('rows');
- channelRows.addEventListener('dragstart',e=>{
-  const handle=e.target.closest('[data-drag]');if(!handle)return;
-  collect();draggedChannelId=handle.dataset.drag;
-  handle.closest('tr')?.classList.add('dragging');
-  e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',draggedChannelId);
- });
- channelRows.addEventListener('dragover',e=>{
-  if(!draggedChannelId)return;
-  const row=e.target.closest('tr');if(!row||row.querySelector('[data-drag]')?.dataset.drag===draggedChannelId)return;
-  e.preventDefault();e.dataTransfer.dropEffect='move';
-  channelRows.querySelectorAll('tr.drag-over').forEach(x=>x.classList.remove('drag-over'));
-  row.classList.add('drag-over');
- });
- channelRows.addEventListener('drop',e=>{
-  if(!draggedChannelId)return;
-  const row=e.target.closest('tr');if(!row)return;
-  const targetId=row.querySelector('[data-drag]')?.dataset.drag;
-  if(!targetId||targetId===draggedChannelId)return;
-  e.preventDefault();
-  const from=channels.findIndex(x=>x.id===draggedChannelId);if(from<0)return;
-  const [moved]=channels.splice(from,1);
-  const targetIndex=channels.findIndex(x=>x.id===targetId);
-  if(targetIndex<0){channels.splice(from,0,moved);return;}
-  const rect=row.getBoundingClientRect();
-  channels.splice(targetIndex+(e.clientY>rect.top+rect.height/2?1:0),0,moved);
-  draggedChannelId=null;render();
- });
- channelRows.addEventListener('dragend',()=>{
-  draggedChannelId=null;
-  channelRows.querySelectorAll('tr.dragging,tr.drag-over').forEach(x=>x.classList.remove('dragging','drag-over'));
- });
 document.getElementById('rows').addEventListener('change',async e=>{
  const file=e.target.closest('[data-logo-file]')?.files?.[0];if(!file)return;
  const id=e.target.dataset.logoFile;if(file.size>2*1024*1024){status('Логотип больше 2 МБ');e.target.value='';return;}
@@ -553,6 +516,20 @@ async function load(){
  status('Плейлист загружен · каналов: '+channels.length);
  }catch(e){status('Ошибка: '+e.message)}
 }
+
+document.getElementById('groupSelectedBtn').onclick=()=>{
+ const selectedIds=[...document.querySelectorAll('#rows .group-pick:checked')].map(el=>el.dataset.id);
+ if(!selectedIds.length){status('Сначала отметьте каналы галочками.');return;}
+ const groupName=prompt('Введите название группы для выбранных каналов:');
+ if(groupName===null)return;
+ const name=groupName.trim();
+ if(!name){status('Название группы не указано.');return;}
+ collect();
+ let changed=0;
+ channels.forEach(c=>{if(selectedIds.includes(String(c.id))){c.group=name;changed++;}});
+ render();
+ status('В группу «'+name+'» добавлено каналов: '+changed+'. Нажмите «Применить изменения» для сохранения.');
+};
 document.getElementById('reload').onclick=load;
 document.getElementById('add').onclick=()=>{collect();channels.push({id:'new-'+(++newCounter),title:'Новый канал',description:'',group:'',logo:'',tvg_id:'',url:'',hidden:false,deleted:false,is_new:true});render();status('Добавлен новый канал. Укажите название и URL потока, затем нажмите «Применить».')};
 document.getElementById('save').onclick=async()=>{
