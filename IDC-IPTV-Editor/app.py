@@ -16,6 +16,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import http.cookiejar
+import ipaddress
+import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, urljoin
@@ -1247,25 +1249,74 @@ def make_stream_proxy_url(url: str) -> str:
     encoded = base64.urlsafe_b64encode(clean.encode("utf-8")).decode("ascii").rstrip("=")
     return "?u=" + urllib.parse.quote(encoded, safe="")
 
-def _valid_idc_stream_url(url: str, active_domain: str) -> bool:
+def _is_idc_stream_url(url: str, active_domain: str) -> bool:
     try:
         parsed = urllib.parse.urlsplit(url)
         host = (parsed.hostname or "").lower()
         path = urllib.parse.unquote(parsed.path)
-        if parsed.scheme not in ("http", "https") or not host or parsed.username or parsed.password:
-            return False
-        if not (host == active_domain.lower() or host.endswith(".idc.md")):
-            return False
-        if not re.fullmatch(r"/hls/[0-9]+/[A-Za-z0-9._~!()*+,;=:@%/-]+", path):
-            return False
-        if any(part in (".", "..") for part in path.split("/")):
-            return False
-        return True
+        return (
+            parsed.scheme in ("http", "https")
+            and bool(host)
+            and not parsed.username
+            and not parsed.password
+            and (host == active_domain.lower() or host.endswith(".idc.md"))
+            and bool(re.fullmatch(r"/hls/[0-9]+/[A-Za-z0-9._~!()*+,;=:@%/-]+", path))
+            and not any(part in (".", "..") for part in path.split("/"))
+        )
     except Exception:
         return False
 
+def _valid_public_stream_url(url: str) -> bool:
+    """Allow public HTTP(S) media hosts, but never local/private network targets."""
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        host = (parsed.hostname or "").rstrip(".").lower()
+        if parsed.scheme not in ("http", "https") or not host or parsed.username or parsed.password:
+            return False
+        if len(url) > 8192 or any(ord(ch) < 32 for ch in url):
+            return False
+        try:
+            ip = ipaddress.ip_address(host)
+            return ip.is_global
+        except ValueError:
+            if not re.fullmatch(r"[a-z0-9.-]+", host) or "." not in host:
+                return False
+        addresses = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
+        return bool(addresses) and all(ipaddress.ip_address(item[4][0]).is_global for item in addresses)
+    except (OSError, ValueError):
+        return False
+
+def _valid_stream_url(url: str, active_domain: str) -> bool:
+    return _is_idc_stream_url(url, active_domain) or _valid_public_stream_url(url)
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+def _open_stream_upstream(url: str, headers: dict):
+    opener = urllib.request.build_opener(_NoRedirect)
+    current = url
+    for _ in range(6):
+        request = urllib.request.Request(current, headers=headers)
+        try:
+            response = opener.open(request, timeout=25)
+        except urllib.error.HTTPError as err:
+            if err.code not in (301, 302, 303, 307, 308):
+                return err
+            location = err.headers.get("Location")
+            err.close()
+            if not location:
+                raise ValueError("Внешний сервер вернул перенаправление без адреса")
+            next_url = urllib.parse.urljoin(current, location)
+            if not _valid_public_stream_url(next_url) and not _is_idc_stream_url(next_url, SESSION.get("domain") or ""):
+                raise ValueError("Перенаправление ведёт на недопустимый адрес")
+            current = next_url
+            continue
+        return response
+    raise ValueError("Слишком много перенаправлений потока")
+
 def proxy_stream_request(handler, encoded_url: str) -> None:
-    """Proxy IDC HLS playlists and media through the authenticated local server."""
+    """Proxy IDC and public HLS media through the editor's same-origin endpoint."""
     try:
         if not encoded_url or len(encoded_url) > 8192:
             raise ValueError("Некорректный адрес потока")
@@ -1273,30 +1324,31 @@ def proxy_stream_request(handler, encoded_url: str) -> None:
         target = base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")
         with SESSION_LOCK:
             token, domain = SESSION.get("ss"), str(SESSION.get("domain") or "")
-        if not token or not domain:
-            handler.send_json(503, {"error": "Сессия IDC ещё не активна. Подождите авторизации."})
-            return
-        if not _valid_idc_stream_url(target, domain):
-            handler.send_json(400, {"error": "Адрес потока не прошёл проверку безопасности"})
+        is_idc = _is_idc_stream_url(target, domain)
+        if not is_idc and not _valid_public_stream_url(target):
+            handler.send_json(400, {"error": "Адрес внешнего потока недопустим или недоступен"})
             return
         parsed = urllib.parse.urlsplit(target)
         query = [(k, v) for k, v in urllib.parse.parse_qsl(parsed.query, keep_blank_values=True) if k.lower() != "ss"]
-        query.append(("ss", token))
+        if is_idc:
+            if not token:
+                handler.send_json(503, {"error": "Сессия IDC ещё не активна. Подождите авторизации."})
+                return
+            query.append(("ss", token))
         upstream_url = urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path, urllib.parse.urlencode(query), ""))
-        headers = dict(SESSION_HEADERS)
-        headers["Accept"] = handler.headers.get("Accept", "*/*")
+        if is_idc:
+            headers = dict(SESSION_HEADERS)
+        else:
+            headers = {"User-Agent": SESSION_HEADERS["User-Agent"], "Accept": handler.headers.get("Accept", "*/*")}
         range_header = handler.headers.get("Range")
         if range_header and re.fullmatch(r"bytes=\d*-\d*", range_header):
             headers["Range"] = range_header
-        request = urllib.request.Request(upstream_url, headers=headers)
-        try:
-            response = urllib.request.urlopen(request, timeout=25)
-        except urllib.error.HTTPError as err:
-            response = err
+        response = _open_stream_upstream(upstream_url, headers)
         with response:
             final_url = response.geturl()
-            if not _valid_idc_stream_url(final_url, domain):
-                handler.send_json(502, {"error": "IDC перенаправил запрос на недопустимый адрес"})
+            final_is_idc = _is_idc_stream_url(final_url, domain)
+            if not final_is_idc and not _valid_public_stream_url(final_url):
+                handler.send_json(502, {"error": "Сервер потока перенаправил запрос на недопустимый адрес"})
                 return
             status = response.getcode()
             content_type = response.headers.get("Content-Type", "application/octet-stream")
@@ -1304,15 +1356,14 @@ def proxy_stream_request(handler, encoded_url: str) -> None:
             if is_playlist and status == 200:
                 body = response.read(2 * 1024 * 1024 + 1)
                 if len(body) > 2 * 1024 * 1024:
-                    handler.send_json(502, {"error": "Плейлист IDC превышает допустимый размер"})
+                    handler.send_json(502, {"error": "Плейлист превышает допустимый размер"})
                     return
                 playlist = body.decode("utf-8-sig", errors="replace")
                 def rewrite_uri(match):
-                    raw_uri = match.group(1)
-                    absolute = urljoin(final_url, raw_uri)
-                    if not _valid_idc_stream_url(absolute, domain):
-                        return match.group(0)
-                    return 'URI="' + make_stream_proxy_url(absolute) + '"'
+                    absolute = urljoin(final_url, match.group(1))
+                    if _valid_stream_url(absolute, domain):
+                        return 'URI="' + make_stream_proxy_url(absolute) + '"'
+                    return match.group(0)
                 rewritten_lines = []
                 for line in playlist.splitlines():
                     stripped = line.strip()
@@ -1322,7 +1373,7 @@ def proxy_stream_request(handler, encoded_url: str) -> None:
                         rewritten_lines.append(re.sub(r'URI="([^"]+)"', rewrite_uri, line, flags=re.I))
                     else:
                         absolute = urljoin(final_url, stripped)
-                        rewritten_lines.append(make_stream_proxy_url(absolute) if _valid_idc_stream_url(absolute, domain) else line)
+                        rewritten_lines.append(make_stream_proxy_url(absolute) if _valid_stream_url(absolute, domain) else line)
                 body = ("\n".join(rewritten_lines) + "\n").encode("utf-8")
                 handler.send_response(200)
                 handler.send_header("Content-Type", "application/vnd.apple.mpegurl; charset=utf-8")
@@ -1348,10 +1399,10 @@ def proxy_stream_request(handler, encoded_url: str) -> None:
     except (ValueError, UnicodeError, OSError, urllib.error.URLError) as err:
         LOG.warning("HLS proxy request failed: %s", str(err)[:240])
         try:
-            handler.send_json(502, {"error": "Не удалось получить поток IDC: " + str(err)[:180]})
+            handler.send_json(502, {"error": "Не удалось получить поток: " + str(err)[:180]})
         except (BrokenPipeError, ConnectionResetError):
             pass
-    except Exception as err:
+    except Exception:
         LOG.exception("Unexpected HLS proxy error")
         try:
             handler.send_json(502, {"error": "Внутренняя ошибка прокси потока"})
