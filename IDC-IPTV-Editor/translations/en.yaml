@@ -1,0 +1,21 @@
+configuration:
+  host:
+    name: "IDC server host"
+    description: "IDC server domain used for channel catalog and stream session, for example iptvn.idc.md."
+  login:
+    name: "IDC login"
+    description: "Username for IDC account authentication."
+  password:
+    name: "IDC password"
+    description: "Password for IDC account authentication."
+  interval:
+    name: "Session refresh interval"
+    description: "How often the add-on checks and refreshes the IDC session, in seconds (30–3600)."
+  source_playlist:
+    name: "Source M3U playlist"
+    description: "Path to the playlist you edit. Example: www/idc_template.m3u. This file is not generated automatically."
+  output_playlist:
+    name: "Output M3U playlist"
+    description: "Path to the generated playlist. Example: www/idc_tv.m3u."
+network:
+  8098/tcp: "Web interface and local M3U playlist access"
