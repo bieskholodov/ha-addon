@@ -49,7 +49,7 @@ INDEX_HTML = r"""<!doctype html>
 header{padding:20px 24px;background:linear-gradient(135deg,#0b1220 0%,#14243a 100%);border-bottom:1px solid var(--line)}.head-inner{max-width:1500px;margin:auto}h1{font-size:23px;letter-spacing:.2px;margin:0 0 5px}.head-sub{color:var(--muted);font-size:13px;margin-bottom:16px}.session-card{border:1px solid #33465f;background:rgba(15,23,42,.72);border-radius:13px;padding:13px 15px}.session-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}.session-title{font-weight:650;font-size:14px}.session-pill{display:inline-flex;align-items:center;gap:7px;padding:5px 10px;border-radius:999px;background:#123b31;color:#86efc1;border:1px solid #21634f;font-size:12px;font-weight:650}.session-dot{width:7px;height:7px;border-radius:50%;background:#34d399;box-shadow:0 0 9px #34d399}.session-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}.session-item{min-width:0;padding:9px 10px;border:1px solid rgba(71,85,105,.55);border-radius:9px;background:rgba(30,41,59,.55)}.session-label{display:block;color:#94a3b8;font-size:11px;text-transform:uppercase;letter-spacing:.55px;margin-bottom:4px}.session-value{display:block;color:#e2e8f0;font-size:13px;font-weight:550;overflow-wrap:anywhere}.session-paths{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:9px}.muted{color:var(--muted);font-size:13px}@media(max-width:850px){.session-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:560px){header{padding:16px 12px}.session-grid,.session-paths{grid-template-columns:1fr}.session-card{padding:11px}}
 main{padding:20px;max-width:1500px;margin:auto}.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;align-items:center}
 input,button{font:inherit;border-radius:8px;border:1px solid var(--line);padding:9px 11px;background:#111827;color:var(--text)}
-input{min-width:120px;width:100%}button{cursor:pointer;background:#263449}button.primary{background:#2563eb;border-color:#2563eb}
+input{min-width:120px;width:100%}.sort-toggle{display:inline-flex;align-items:center;gap:7px;padding:8px 11px;border:1px solid var(--line);border-radius:8px;background:#172033;color:#dbeafe;white-space:nowrap}.sort-toggle input{width:16px;min-width:16px;height:16px;margin:0;accent-color:#60a5fa}button{cursor:pointer;background:#263449}button.primary{background:#2563eb;border-color:#2563eb}
 #search{max-width:360px}#status{margin:8px 0 14px;color:var(--muted)}
 .tablewrap{overflow:auto;border:1px solid var(--line);border-radius:10px}table{border-collapse:collapse;width:100%;min-width:1100px;background:var(--panel)}th,td{padding:9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}th{position:sticky;top:0;background:#172033;z-index:1;font-size:12px;color:#cbd5e1}td.num{width:44px;color:var(--muted)}td.logo{width:104px;min-width:104px}td.logo img{width:84px;height:60px;object-fit:contain}td input{min-width:100px}td input.title{min-width:180px}td input.desc{min-width:180px}td input.group{min-width:130px}td input.logo-url{min-width:170px}.actions{white-space:nowrap}.actions button{padding:5px 8px;margin:1px}.hiddenrow{opacity:.55}.check{text-align:center}.check input{width:auto;min-width:auto}
 @media(max-width:650px){main{padding:10px}header{padding:16px}}
@@ -58,7 +58,7 @@ input{min-width:120px;width:100%}button{cursor:pointer;background:#263449}button
 <section class="session-card" aria-label="Состояние сессии IDC"><div class="session-top"><span class="session-pill"><span class="session-dot"></span><span id="sessionState">Подключение…</span></span><span class="session-title">Состояние IDC</span></div>
 <div class="session-grid"><div class="session-item"><span class="session-label">Домен потока</span><span class="session-value" id="sessionDomain">—</span></div><div class="session-item"><span class="session-label">Токен</span><span class="session-value" id="sessionToken">Проверяется…</span></div><div class="session-item"><span class="session-label">Последняя проверка</span><span class="session-value" id="sessionCheck">—</span></div><div class="session-item"><span class="session-label">Каналов в источнике</span><span class="session-value" id="sessionChannels">—</span></div></div>
 <div class="session-paths"><div class="session-item"><span class="session-label">Исходный плейлист</span><span class="session-value" id="sessionSource">—</span></div><div class="session-item"><span class="session-label">Выходной плейлист</span><span class="session-value" id="sessionOutput">—</span></div></div></section></div></header>
-<main><div class="toolbar"><input id="search" placeholder="Поиск по названию, группе, описанию…"><button id="reload">Перечитать исходный файл</button><button id="add">Добавить канал</button><button class="primary" id="save">Применить изменения</button></div>
+<main><div class="toolbar"><input id="search" placeholder="Поиск по названию, группе, описанию…"><label class="sort-toggle"><input type="checkbox" id="sortNumber"> По номеру</label><label class="sort-toggle"><input type="checkbox" id="sortName"> По названию</label><button id="reload">Перечитать исходный файл</button><button id="add">Добавить канал</button><button class="primary" id="save">Применить изменения</button></div>
 <div id="status">Загрузка каналов…</div><div class="tablewrap"><table><thead><tr><th>№</th><th>Логотип</th><th>Название</th><th>Описание</th><th>Группа</th><th>tvg-id</th><th>URL потока</th><th>Скрыть</th><th>Удалить</th><th>Порядок</th></tr></thead><tbody id="rows"></tbody></table></div>
 <p class="muted">«Применить» сохраняет изменения в исходный файл. Перед записью создаётся резервная копия .bak.</p>
 <section style="margin:18px 0;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--panel)">
@@ -102,6 +102,26 @@ document.getElementById('rows').addEventListener('click',e=>{
  const b=e.target.closest('[data-move]');if(!b)return;collect();
  const i=channels.findIndex(x=>x.id===b.dataset.id),j=i+Number(b.dataset.move);
  if(i<0||j<0||j>=channels.length)return;[channels[i],channels[j]]=[channels[j],channels[i]];render();
+});
+function channelNumber(c){
+ const id=String(c.tvg_id||'').trim();
+ if(/^\d+$/.test(id))return Number(id);
+ const match=String(c.url||'').match(/\/hls\/(\d+)\//);
+ return match?Number(match[1]):Number.POSITIVE_INFINITY;
+}
+function applySort(mode){
+ collect();
+ if(mode==='number')channels.sort((a,b)=>channelNumber(a)-channelNumber(b)||String(a.title||'').localeCompare(String(b.title||''),'ru',{numeric:true,sensitivity:'base'}));
+ if(mode==='name')channels.sort((a,b)=>String(a.title||'').localeCompare(String(b.title||''),'ru',{numeric:true,sensitivity:'base'}));
+ render();
+}
+document.getElementById('sortNumber').addEventListener('change',e=>{
+ const name=document.getElementById('sortName');
+ if(e.target.checked){name.checked=false;applySort('number')}else{render()}
+});
+document.getElementById('sortName').addEventListener('change',e=>{
+ const number=document.getElementById('sortNumber');
+ if(e.target.checked){number.checked=false;applySort('name')}else{render()}
 });
 document.getElementById('search').addEventListener('input',render);
 async function load(){
