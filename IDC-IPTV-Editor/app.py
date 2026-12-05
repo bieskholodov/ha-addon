@@ -26,9 +26,12 @@ EDITS_FILE = DATA_DIR / "channel_edits.json"
 NAMES_FILE = DATA_DIR / "channel_names.json"
 CATALOG_FILE = DATA_DIR / "idc_channel_catalog.json"
 CUSTOM_LOGOS_FILE = DATA_DIR / "custom_channel_logos.json"
-HA_CONFIG_DIR = Path("/homeassistant")
-WWW_DIR = HA_CONFIG_DIR / "www"
+HA_CONFIG_DIR = Path(os.environ.get("HA_CONFIG_DIR", "/homeassistant"))
+WWW_DIR = Path(os.environ.get("WWW_DIR", str(HA_CONFIG_DIR / "www"))).resolve()
 CUSTOM_LOGOS_DIR = WWW_DIR / "idc_logos"
+STANDALONE = os.environ.get("IDC_STANDALONE", "0").lower() in ("1", "true", "yes")
+HTTP_USER = os.environ.get("HTTP_USER", "")
+HTTP_PASSWORD = os.environ.get("HTTP_PASSWORD", "")
 PORT = int(os.environ.get("PORT", "8098"))
 SESSION = {"ss": None, "domain": "iptv-live.idc.md", "status": "Ожидание авторизации", "last_ok": None}
 SESSION_LOCK = threading.RLock()
@@ -398,11 +401,12 @@ def read_options() -> dict:
 
 def safe_www_path(value: str, default: str) -> Path:
     raw_value = str(value or default).strip()
-    # Accept paths as entered in Home Assistant settings:
-    # /homeassistant/www/file.m3u (container), /config/www/file.m3u (HA host),
-    # www/file.m3u (relative to HA config), or just file.m3u (relative to www).
+    # HA accepts /homeassistant/www and /config/www paths; Docker uses paths
+    # relative to the persistent /data/www directory.
     if raw_value.startswith("/config/www/"):
         raw_value = str(WWW_DIR / raw_value[len("/config/www/"):])
+    elif raw_value.startswith("/homeassistant/www/") and HA_CONFIG_DIR != Path("/homeassistant"):
+        raw_value = str(WWW_DIR / raw_value[len("/homeassistant/www/"):])
     raw = Path(raw_value)
     if raw.is_absolute():
         path = raw
@@ -413,7 +417,7 @@ def safe_www_path(value: str, default: str) -> Path:
     resolved = path.resolve()
     root = WWW_DIR.resolve()
     if resolved == root or root not in resolved.parents:
-        raise ValueError("Укажите файл внутри папки www, например www/idc_template.m3u или /config/www/idc_template.m3u")
+        raise ValueError("Укажите файл внутри папки " + str(root) + ", например www/idc_template.m3u")
     return resolved
 
 def paths() -> tuple[Path, Path]:
@@ -489,7 +493,8 @@ def custom_logo_url(request, filename: str) -> str:
     proto = request.headers.get("X-Forwarded-Proto", "https").split(",")[0].strip().lower()
     if proto not in ("http", "https"):
         proto = "https"
-    return f"{proto}://{host}/local/idc_logos/{filename}"
+    suffix = "/idc_logos/" + filename if STANDALONE else "/local/idc_logos/" + filename
+    return proto + "://" + host + suffix
 
 
 def image_payload(data_url: str) -> tuple[bytes, str]:
@@ -794,6 +799,19 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         LOG.info("%s - %s", self.address_string(), fmt % args)
 
+    def authorized(self) -> bool:
+        if not HTTP_USER and not HTTP_PASSWORD:
+            return True
+        import base64
+        expected = "Basic " + base64.b64encode((HTTP_USER + ":" + HTTP_PASSWORD).encode()).decode()
+        if self.headers.get("Authorization", "") == expected:
+            return True
+        self.send_response(401)
+        self.send_header("WWW-Authenticate", 'Basic realm="IDC IPTV Editor"')
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+        return False
+
     def send_json(self, status: int, payload: dict):
         raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
@@ -804,7 +822,24 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_GET(self):
+        if not self.authorized():
+            return
         path = urlparse(self.path).path.rstrip("/")
+        logo_match = re.search(r"/idc_logos/([a-f0-9]{64}\.(?:png|jpg|webp|gif))$", path)
+        if logo_match:
+            target = CUSTOM_LOGOS_DIR / logo_match.group(1)
+            try:
+                raw = target.read_bytes()
+                content_type = {".png":"image/png",".jpg":"image/jpeg",".webp":"image/webp",".gif":"image/gif"}[target.suffix]
+                self.send_response(200)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Cache-Control", "public, max-age=86400")
+                self.end_headers()
+                self.wfile.write(raw)
+            except OSError:
+                return self.send_json(404, {"error": "Логотип не найден"})
+            return
         if path.endswith("/logo.png") or path == "/logo.png":
             try:
                 logo = Path(__file__).with_name("logo.png").read_bytes()
@@ -867,6 +902,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(raw))); self.end_headers(); self.wfile.write(raw)
 
     def do_POST(self):
+        if not self.authorized():
+            return
         path = urlparse(self.path).path.rstrip("/")
         if path.endswith("/api/channel-logo/upload") or path == "/api/channel-logo/upload":
             try:
@@ -1036,6 +1073,9 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     WWW_DIR.mkdir(parents=True, exist_ok=True)
+    CUSTOM_LOGOS_DIR.mkdir(parents=True, exist_ok=True)
+    if STANDALONE and not HTTP_PASSWORD:
+        LOG.warning("Standalone mode has no HTTP_PASSWORD; keep port 8098 bound to localhost or protect it with a reverse proxy")
     LOG.info("Starting IDC IPTV Editor on port %s; source/output directory %s", PORT, WWW_DIR)
     threading.Thread(target=session_worker, name="idc-session-maintenance", daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
