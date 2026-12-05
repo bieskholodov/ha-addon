@@ -143,6 +143,24 @@ main>section h2:before{content:"◉";display:grid;place-items:center;width:30px;
  .tablewrap>table:not([style*="min-width:600px"]){min-width:980px}
 }
 
+
+/* Чекбоксы удаления выделены красным */
+td.check input[type="checkbox"][data-key="deleted"]{
+  appearance:none;-webkit-appearance:none;
+  width:17px;height:17px;min-width:17px;margin:0;
+  vertical-align:middle;cursor:pointer;
+  border:2px solid #ef5350;border-radius:4px;
+  background:#171d25;accent-color:#ef5350;
+}
+td.check input[type="checkbox"][data-key="deleted"]:checked{
+  background-color:#c62828;border-color:#ff6b6b;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 8 3 3 7-7' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:center;background-size:13px 13px;
+}
+td.check input[type="checkbox"][data-key="deleted"]:focus-visible{
+  outline:2px solid rgba(239,83,80,.45);outline-offset:2px;
+}
+
 </style></head><body>
 <header><div class="head-inner"><div class="brand-row"><img class="brand-logo" src="./logo.png?v=0.1.18" alt="IDC"><div class="brand-copy"><h1><span>IDC</span> IPTV STUDIO</h1><div class="head-sub">Управление эфиром · редактор M3U · сессия IDC</div></div></div>
 <section class="session-card" aria-label="Состояние сессии IDC"><div class="session-top"><span class="session-pill"><span class="session-dot"></span><span id="sessionState">Подключение…</span></span><span class="session-title">Состояние IDC</span></div>
