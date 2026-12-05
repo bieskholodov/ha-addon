@@ -1494,7 +1494,7 @@ class Handler(BaseHTTPRequestHandler):
                     file_path.unlink(missing_ok=True)
                 if CUSTOM_LOGOS_DIR.exists():
                     for logo_path in CUSTOM_LOGOS_DIR.iterdir():
-                        if logo_path.is_file() and re.fullmatch(r"[a-f0-9]{64}\\.(?:png|jpg|webp|gif)", logo_path.name):
+                        if logo_path.is_file() and re.fullmatch(r"[a-f0-9]{64}\.(?:png|jpg|webp|gif)", logo_path.name):
                             logo_path.unlink(missing_ok=True)
                 with DEAD_LOCK:
                     DEAD_STATE.update({"running": False, "total": 0, "checked": 0,
