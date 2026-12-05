@@ -42,7 +42,9 @@ CREDENTIALS_CHANGED = threading.Event()
 SCAN_STATE = {"running": False, "start": 0, "end": 0, "current": 0, "checked": 0, "found": [], "error": None, "started_at": None, "finished_at": None}
 DEAD_LOCK = threading.RLock()
 DEAD_STOP = threading.Event()
-DEAD_STATE = {"running": False, "total": 0, "checked": 0, "results": [], "error": None, "started_at": None, "finished_at": None}
+DEAD_STATE = {"running": False, "total": 0, "checked": 0, "skipped": 0, "deleted": 0, "results": [], "error": None, "started_at": None, "finished_at": None}
+DEAD_SETTINGS_FILE = DATA_DIR / "dead_scan_settings.json"
+DEAD_SCHEDULER_CHANGED = threading.Event()
 SESSION_OPENER = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 SESSION_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36",
@@ -232,10 +234,20 @@ td.logo .logo-tools .logo-upload{
 <section style="margin:18px 0;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--panel)">
 <h2 style="font-size:18px;margin:0 0 12px">Проверка мёртвых ссылок</h2>
 <p class="muted">Проверяет URL потоков из исходного M3U. Проверка только читает ссылки и не меняет плейлист.</p>
-<div class="toolbar"><button class="primary" id="deadStartBtn">Проверить ссылки</button><button id="deadStopBtn" disabled>Остановить</button><span id="deadStatus" class="muted">Проверка не запускалась</span></div>
+<div class="toolbar">
+<label style="flex:1;min-width:220px">Проверять только домены (через запятую, пусто = все)<input id="deadIncludeDomains" placeholder="example.com, cdn.example.net"></label>
+<label style="flex:1;min-width:220px">Исключить домены<input id="deadExcludeDomains" placeholder="ads.example.com, old.example.net"></label>
+</div>
+<div class="toolbar">
+<label>Автоскан, часов (0 = выключен)<input id="deadInterval" type="number" min="0" max="720" value="0" style="width:130px"></label>
+<label>Удаление проблемных ссылок<select id="deadDeleteMode"><option value="manual">Ручное</option><option value="auto">Автоматическое (только HTTP 404/410 и пустые URL)</option></select></label>
+<button id="deadSettingsSaveBtn">Сохранить настройки проверки</button>
+</div>
+<p class="muted">Автоудаление затрагивает исходный M3U только для HTTP 404/410 и каналов без URL. Перед изменением создаётся резервная копия .bak. Ответы 401/403 и временные ошибки автоматически не удаляются.</p>
+<div class="toolbar"><button class="primary" id="deadStartBtn">Проверить ссылки</button><button id="deadStopBtn" disabled>Остановить</button><button id="deadDeleteBtn" disabled>Удалить выбранные проблемные каналы</button><span id="deadStatus" class="muted">Проверка не запускалась</span></div>
 <div style="height:8px;background:#111827;border-radius:8px;overflow:hidden;margin:8px 0 14px"><div id="deadProgress" style="height:8px;width:0%;background:var(--accent)"></div></div>
-<div class="toolbar"><strong>Результаты проверки</strong><label class="sort-toggle"><input type="checkbox" id="deadOnlyBad" checked> Только проблемные</label></div>
-<div class="tablewrap"><table style="min-width:700px"><thead><tr><th>Канал</th><th>HTTP</th><th>Результат</th><th>URL</th></tr></thead><tbody id="deadRows"></tbody></table></div>
+<div class="toolbar"><strong>Результаты проверки</strong><label class="sort-toggle"><input type="checkbox" id="deadOnlyBad" checked> Только проблемные</label><label class="sort-toggle"><input type="checkbox" id="deadSelectAll"> Выбрать все проблемные</label></div>
+<div class="tablewrap"><table style="min-width:760px"><thead><tr><th>Выбрать</th><th>Канал</th><th>HTTP</th><th>Результат</th><th>URL</th></tr></thead><tbody id="deadRows"></tbody></table></div>
 </section></main>
 <script>
 let channels=[]; let sourceInfo={}; let newCounter=0; let scanNameDraft={}; let initialSortApplied=false;
@@ -443,21 +455,42 @@ document.getElementById('scanAddBtn').onclick=()=>{
  ids.forEach(cid=>{const c=selected.find(x=>x.cid===cid);if(!c)return;const exists=channels.some(x=>x.url===c.url||x.tvg_id===String(cid));if(exists)return;channels.push({id:'new-scan-'+cid+'-'+(++newCounter),title:(scanNameDraft[cid]||document.querySelector('.scanTitle[data-cid="'+cid+'"]')?.value||c.title).trim(),description:'Найдено сканированием IDC',group:'Общие',logo:c.logo,tvg_id:String(cid),url:c.url,hidden:false,deleted:false,is_new:true});count++});
  render();status('Добавлено из сканирования: '+count+'. Для записи в исходный M3U нажмите «Применить изменения».');
 };
-setInterval(refreshScan,1200);refreshScan();async function refreshDeadScan(){
+setInterval(refreshScan,1200);refreshScan();async function loadDeadSettings(){
+ try{const r=await api('dead-scan/settings');const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка');
+  document.getElementById('deadIncludeDomains').value=(d.include_domains||[]).join(', ');
+  document.getElementById('deadExcludeDomains').value=(d.exclude_domains||[]).join(', ');
+  document.getElementById('deadInterval').value=d.interval_hours??0;
+  document.getElementById('deadDeleteMode').value=d.deletion_mode||'manual';
+ }catch(e){document.getElementById('deadStatus').textContent='Ошибка настроек: '+e.message}
+}
+document.getElementById('deadSettingsSaveBtn').onclick=async()=>{
+ const payload={include_domains:document.getElementById('deadIncludeDomains').value,exclude_domains:document.getElementById('deadExcludeDomains').value,interval_hours:Number(document.getElementById('deadInterval').value),deletion_mode:document.getElementById('deadDeleteMode').value};
+ try{const r=await api('dead-scan/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка сохранения');document.getElementById('deadStatus').textContent='Настройки сохранены. Интервал: '+d.interval_hours+' ч · режим: '+(d.deletion_mode==='auto'?'автоматический':'ручной');await refreshDeadScan()}catch(e){document.getElementById('deadStatus').textContent='Ошибка настроек: '+e.message}
+};
+async function refreshDeadScan(){
  try{
   const r=await api('dead-scan');const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка');
   const bad=d.results.filter(x=>!x.ok).length,total=d.total||0,pct=total?Math.round(d.checked/total*100):0;
-  document.getElementById('deadStatus').textContent=d.running?'Проверено '+d.checked+' из '+total+' · проблемных: '+bad:(d.error?'Ошибка: '+d.error:(d.finished_at?'Завершено · проверено: '+d.checked+' · проблемных: '+bad:'Проверка не запускалась'));
+  document.getElementById('deadStatus').textContent=d.running?'Проверено '+d.checked+' из '+total+' · проблемных: '+bad+' · пропущено: '+(d.skipped||0):(d.error?'Ошибка: '+d.error:(d.finished_at?'Завершено · проверено: '+d.checked+' · проблемных: '+bad+' · удалено: '+(d.deleted||0):'Проверка не запускалась'));
   document.getElementById('deadProgress').style.width=pct+'%';
   document.getElementById('deadStartBtn').disabled=d.running;document.getElementById('deadStopBtn').disabled=!d.running;
   const only=document.getElementById('deadOnlyBad').checked,body=document.getElementById('deadRows');body.innerHTML='';
-  d.results.filter(x=>!only||!x.ok).forEach(x=>{const tr=document.createElement('tr');tr.innerHTML='<td>'+esc(x.title||'Без названия')+(x.group?' <span class="muted">· '+esc(x.group)+'</span>':'')+'</td><td>'+(x.http??'—')+'</td><td style="color:'+(x.ok?'#86efac':'#fca5a5')+'">'+esc(x.status)+'</td><td style="max-width:460px;overflow-wrap:anywhere">'+esc(x.url||'—')+'</td>';body.appendChild(tr)});
+  d.results.filter(x=>!only||!x.ok).forEach(x=>{const tr=document.createElement('tr');tr.innerHTML='<td class="check">'+(!x.ok?'<input type="checkbox" class="deadPick" data-id="'+esc(x.id)+'">':'')+'</td><td>'+esc(x.title||'Без названия')+(x.group?' <span class="muted">· '+esc(x.group)+'</span>':'')+'</td><td>'+(x.http??'—')+'</td><td style="color:'+(x.ok?'#86efac':'#fca5a5')+'">'+esc(x.status)+(x.auto_deletable?' · можно удалить автоматически':'')+'</td><td style="max-width:460px;overflow-wrap:anywhere">'+esc(x.url||'—')+'</td>';body.appendChild(tr)});
+  document.getElementById('deadDeleteBtn').disabled=d.running||!bad;
+  document.getElementById('deadSelectAll').checked=false;
  }catch(e){document.getElementById('deadStatus').textContent='Ошибка: '+e.message}
 }
 document.getElementById('deadStartBtn').onclick=async()=>{try{const r=await api('dead-scan/start',{method:'POST'});const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка запуска');await refreshDeadScan()}catch(e){document.getElementById('deadStatus').textContent='Ошибка запуска: '+e.message}};
 document.getElementById('deadStopBtn').onclick=async()=>{await api('dead-scan/stop',{method:'POST'});await refreshDeadScan()};
 document.getElementById('deadOnlyBad').onchange=refreshDeadScan;
-setInterval(refreshDeadScan,1500);refreshDeadScan();
+document.getElementById('deadSelectAll').onchange=e=>document.querySelectorAll('.deadPick').forEach(x=>x.checked=e.target.checked);
+document.getElementById('deadDeleteBtn').onclick=async()=>{
+ const ids=[...document.querySelectorAll('.deadPick:checked')].map(x=>x.dataset.id);
+ if(!ids.length){document.getElementById('deadStatus').textContent='Сначала отметьте проблемные каналы.';return}
+ if(!confirm('Удалить выбранные каналы из исходного M3U? Перед удалением будет создана копия .bak.'))return;
+ try{const r=await api('dead-scan/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids})});const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка удаления');document.getElementById('deadStatus').textContent='Удалено каналов: '+d.deleted+' · резервная копия: '+d.backup;await load();await refreshDeadScan()}catch(e){document.getElementById('deadStatus').textContent='Ошибка удаления: '+e.message}
+};
+setInterval(refreshDeadScan,1500);loadDeadSettings();refreshDeadScan();
 loadIdcSettings();load();translatePage();
 </script></body></html>"""
 
@@ -735,6 +768,121 @@ def session_worker():
         CREDENTIALS_CHANGED.wait(delay)
         CREDENTIALS_CHANGED.clear()
 
+def read_dead_settings() -> dict:
+    defaults = {"include_domains": [], "exclude_domains": [], "interval_hours": 0, "deletion_mode": "manual"}
+    try:
+        data = json.loads(DEAD_SETTINGS_FILE.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            defaults.update(data)
+    except (OSError, json.JSONDecodeError):
+        pass
+    return defaults
+
+def clean_domain_list(value) -> list[str]:
+    if isinstance(value, list):
+        raw = value
+    else:
+        raw = re.split(r"[,;\\s]+", str(value or ""))
+    result = []
+    for item in raw:
+        host = str(item).strip().lower().rstrip(".")
+        if not host:
+            continue
+        host = host.removeprefix("https://").removeprefix("http://").split("/")[0].split(":")[0]
+        if not re.fullmatch(r"(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?", host) or ".." in host:
+            raise ValueError("Некорректный домен: " + host)
+        if host not in result:
+            result.append(host)
+    return result[:200]
+
+def save_dead_settings(payload: dict) -> dict:
+    include = clean_domain_list(payload.get("include_domains", []))
+    exclude = clean_domain_list(payload.get("exclude_domains", []))
+    try:
+        interval = int(payload.get("interval_hours", 0))
+    except (TypeError, ValueError):
+        raise ValueError("Интервал должен быть числом часов")
+    if interval < 0 or interval > 720:
+        raise ValueError("Интервал должен быть от 0 до 720 часов")
+    mode = str(payload.get("deletion_mode", "manual"))
+    if mode not in ("manual", "auto"):
+        raise ValueError("Неизвестный режим удаления")
+    settings = {"include_domains": include, "exclude_domains": exclude, "interval_hours": interval, "deletion_mode": mode}
+    DEAD_SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = DEAD_SETTINGS_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(settings, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(DEAD_SETTINGS_FILE)
+    DEAD_SCHEDULER_CHANGED.set()
+    return settings
+
+def domain_matches(host: str, domains: list[str]) -> bool:
+    return any(host == domain or host.endswith("." + domain) for domain in domains)
+
+def dead_domain_allowed(url: str, settings: dict) -> bool:
+    try:
+        host = (urllib.parse.urlsplit(url).hostname or "").lower().rstrip(".")
+    except Exception:
+        host = ""
+    include, exclude = settings.get("include_domains", []), settings.get("exclude_domains", [])
+    if host and domain_matches(host, exclude):
+        return False
+    if include and (not host or not domain_matches(host, include)):
+        return False
+    return True
+
+def delete_dead_channels(channel_ids: list[str]) -> dict:
+    ids = {str(value) for value in channel_ids if str(value)}
+    if not ids:
+        raise ValueError("Не выбраны каналы для удаления")
+    header, channels, source, output = load_channels()
+    existing = {c["id"] for c in channels}
+    ids &= existing
+    if not ids:
+        raise ValueError("Выбранные каналы больше не найдены в исходном плейлисте")
+    backup = source.with_suffix(source.suffix + ".bak")
+    shutil.copy2(source, backup)
+    kept = [c for c in channels if c["id"] not in ids]
+    lines = list(header) or ["#EXTM3U"]
+    for channel in kept:
+        lines.extend(channel["block"])
+    tmp = source.with_suffix(source.suffix + ".tmp")
+    tmp.write_text("\\n".join(lines).rstrip() + "\\n", encoding="utf-8")
+    tmp.replace(source)
+    edits = read_edits()
+    for channel_id in ids:
+        edits.pop(channel_id, None)
+    if isinstance(edits.get("__order__"), list):
+        edits["__order__"] = [value for value in edits["__order__"] if value not in ids]
+    EDITS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    EDITS_FILE.write_text(json.dumps(edits, ensure_ascii=False, indent=2), encoding="utf-8")
+    rebuild_output()
+    return {"deleted": len(ids), "backup": str(backup), "source": str(source), "output": str(output)}
+
+def start_dead_scan() -> None:
+    with DEAD_LOCK:
+        if DEAD_STATE["running"]:
+            raise ValueError("Проверка уже выполняется")
+        DEAD_STOP.clear()
+        DEAD_STATE.update({"running": True, "total": 0, "checked": 0, "skipped": 0, "deleted": 0, "results": [], "error": None, "started_at": time.strftime("%Y-%m-%d %H:%M:%S"), "finished_at": None})
+    threading.Thread(target=dead_scan_worker, name="dead-link-scan", daemon=True).start()
+
+def dead_scan_scheduler() -> None:
+    while True:
+        settings = read_dead_settings()
+        interval = int(settings.get("interval_hours", 0) or 0)
+        if interval <= 0:
+            DEAD_SCHEDULER_CHANGED.wait(60)
+            DEAD_SCHEDULER_CHANGED.clear()
+            continue
+        changed = DEAD_SCHEDULER_CHANGED.wait(interval * 3600)
+        DEAD_SCHEDULER_CHANGED.clear()
+        if changed:
+            continue
+        try:
+            start_dead_scan()
+        except Exception as err:
+            LOG.info("Scheduled dead-link scan was not started: %s", err)
+
 def probe_stream(url: str, timeout: int = 10) -> tuple[int | None, str]:
     """Probe a stream without downloading the full media: request only a tiny byte range."""
     if not url.startswith(("http://", "https://")):
@@ -757,18 +905,35 @@ def probe_stream(url: str, timeout: int = 10) -> tuple[int | None, str]:
 def dead_scan_worker() -> None:
     try:
         _, channels, _, _ = load_channels()
-        with DEAD_LOCK:
-            DEAD_STATE["total"] = len(channels)
+        settings = read_dead_settings()
+        eligible, skipped = [], 0
         for channel in channels:
+            if dead_domain_allowed(str(channel.get("url") or "").strip(), settings):
+                eligible.append(channel)
+            else:
+                skipped += 1
+        with DEAD_LOCK:
+            DEAD_STATE["total"] = len(eligible)
+            DEAD_STATE["skipped"] = skipped
+        for channel in eligible:
             if DEAD_STOP.is_set():
                 break
             url = str(channel.get("url") or "").strip()
             code, message = probe_stream(url) if url else (None, "URL отсутствует")
-            item = {"id": channel.get("id", ""), "title": channel.get("title", ""), "group": channel.get("group", ""), "url": url, "http": code, "status": message, "ok": code in (200, 206)}
+            ok = code in (200, 206)
+            item = {"id": channel.get("id", ""), "title": channel.get("title", ""), "group": channel.get("group", ""), "url": url, "http": code, "status": message, "ok": ok, "auto_deletable": (not url or code in (404, 410))}
             with DEAD_LOCK:
                 DEAD_STATE["results"].append(item)
                 DEAD_STATE["checked"] += 1
             DEAD_STOP.wait(0.25)
+        if not DEAD_STOP.is_set() and settings.get("deletion_mode") == "auto":
+            with DEAD_LOCK:
+                ids = [x["id"] for x in DEAD_STATE["results"] if not x["ok"] and x.get("auto_deletable")]
+            if ids:
+                deleted = delete_dead_channels(ids)
+                with DEAD_LOCK:
+                    DEAD_STATE["deleted"] = deleted["deleted"]
+                    DEAD_STATE["delete_backup"] = deleted["backup"]
     except Exception as err:
         with DEAD_LOCK:
             DEAD_STATE["error"] = str(err)
@@ -991,6 +1156,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"channels": public, "source": str(source), "output": str(output), "session": session_status, "domain": session_domain, "token_active": token_active, "last_ok": last_ok})
             except Exception as err:
                 return self.send_json(400, {"error": str(err)})
+        if path.endswith("/api/dead-scan/settings") or path == "/api/dead-scan/settings":
+            return self.send_json(200, read_dead_settings())
         if path.endswith("/api/dead-scan") or path == "/api/dead-scan":
             with DEAD_LOCK:
                 snapshot = dict(DEAD_STATE)
@@ -1118,15 +1285,36 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"ok": True, "logo": item.get("original_logo", "")})
             except Exception as err:
                 return self.send_json(400, {"error": str(err)})
+        if path.endswith("/api/dead-scan/settings") or path == "/api/dead-scan/settings":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length < 2 or length > 16384:
+                    raise ValueError("Некорректный размер запроса")
+                payload = json.loads(self.rfile.read(length) or b"{}")
+                settings = save_dead_settings(payload)
+                return self.send_json(200, {"ok": True, **settings})
+            except Exception as err:
+                return self.send_json(400, {"error": str(err)})
         if path.endswith("/api/dead-scan/start") or path == "/api/dead-scan/start":
             try:
-                with DEAD_LOCK:
-                    if DEAD_STATE["running"]:
-                        raise ValueError("Проверка уже выполняется")
-                    DEAD_STOP.clear()
-                    DEAD_STATE.update({"running": True, "total": 0, "checked": 0, "results": [], "error": None, "started_at": time.strftime("%Y-%m-%d %H:%M:%S"), "finished_at": None})
-                threading.Thread(target=dead_scan_worker, name="dead-link-scan", daemon=True).start()
+                start_dead_scan()
                 return self.send_json(202, {"ok": True})
+            except Exception as err:
+                return self.send_json(400, {"error": str(err)})
+        if path.endswith("/api/dead-scan/delete") or path == "/api/dead-scan/delete":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length < 2 or length > 65536:
+                    raise ValueError("Некорректный размер запроса")
+                payload = json.loads(self.rfile.read(length) or b"{}")
+                ids = payload.get("ids", [])
+                if not isinstance(ids, list) or len(ids) > 10000:
+                    raise ValueError("Некорректный список каналов")
+                deleted = delete_dead_channels(ids)
+                with DEAD_LOCK:
+                    DEAD_STATE["deleted"] = DEAD_STATE.get("deleted", 0) + deleted["deleted"]
+                    DEAD_STATE["results"] = [x for x in DEAD_STATE["results"] if x.get("id") not in set(ids)]
+                return self.send_json(200, deleted)
             except Exception as err:
                 return self.send_json(400, {"error": str(err)})
         if path.endswith("/api/dead-scan/stop") or path == "/api/dead-scan/stop":
@@ -1259,6 +1447,7 @@ def main():
         LOG.warning("Standalone mode has no HTTP_PASSWORD; keep port 8098 bound to localhost or protect it with a reverse proxy")
     LOG.info("Starting IDC IPTV Editor on port %s; source/output directory %s", PORT, WWW_DIR)
     threading.Thread(target=session_worker, name="idc-session-maintenance", daemon=True).start()
+    threading.Thread(target=dead_scan_scheduler, name="dead-link-scheduler", daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
 
 if __name__ == "__main__":
