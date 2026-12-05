@@ -23,6 +23,7 @@ LOG = logging.getLogger("idc_iptv_editor")
 DATA_DIR = Path("/data")
 OPTIONS_FILE = DATA_DIR / "options.json"
 EDITS_FILE = DATA_DIR / "channel_edits.json"
+NAMES_FILE = DATA_DIR / "channel_names.json"
 HA_CONFIG_DIR = Path("/homeassistant")
 WWW_DIR = HA_CONFIG_DIR / "www"
 PORT = int(os.environ.get("PORT", "8099"))
@@ -60,12 +61,12 @@ input{min-width:120px;width:100%}button{cursor:pointer;background:#263449}button
 <h2 style="font-size:18px;margin:0 0 12px">Фоновое сканирование IDC</h2>
 <div class="toolbar"><label>С номера <input id="scanStart" type="number" min="1" max="10000" value="1" style="width:100px"></label><label>По номер <input id="scanEnd" type="number" min="1" max="10000" value="1000" style="width:100px"></label><label>Пауза, мс <input id="scanDelay" type="number" min="100" max="5000" value="300" style="width:100px"></label><button class="primary" id="scanStartBtn">Начать сканирование</button><button id="scanStopBtn" disabled>Остановить</button></div>
 <div id="scanStatus" class="muted">Сканирование не запущено</div><div style="height:8px;background:#111827;border-radius:8px;overflow:hidden;margin:8px 0 14px"><div id="scanProgress" style="height:8px;width:0%;background:var(--accent)"></div></div>
-<div class="toolbar"><strong>Найденные каналы</strong><button id="scanAddBtn" disabled>Добавить выбранные в список</button></div>
+<div class="toolbar"><strong>Найденные каналы</strong><button id="scanNamesSaveBtn">Сохранить названия</button><button id="scanAddBtn" disabled>Добавить выбранные в список</button></div><p class="muted">Названия можно исправить в таблице и сохранить для следующих сканирований.</p>
 <div class="tablewrap"><table style="min-width:600px"><thead><tr><th>Выбрать</th><th>Номер IDC</th><th>Логотип</th><th>Название</th><th>Проверенный URL</th></tr></thead><tbody id="scanRows"></tbody></table></div>
 <p class="muted">Найденные каналы сначала добавляются в таблицу редактора. Чтобы записать их в исходный M3U и обновить выходной плейлист, нажмите «Применить изменения».</p>
 </section></main>
 <script>
-let channels=[]; let sourceInfo={}; let newCounter=0;
+let channels=[]; let sourceInfo={}; let newCounter=0; let scanNameDraft={};
 const base=location.pathname.replace(/\/?$/,'/');
 const api=(path,opts={})=>fetch(base+'api/'+path,opts);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -130,10 +131,12 @@ document.getElementById('scanStartBtn').onclick=async()=>{
  try{const r=await api('scan/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({start,end,delay})});const d=await r.json();if(!r.ok)throw Error(d.error||'Не удалось запустить');await refreshScan()}catch(e){document.getElementById('scanStatus').textContent='Ошибка запуска: '+e.message}
 };
 document.getElementById('scanStopBtn').onclick=async()=>{await api('scan/stop',{method:'POST'});await refreshScan()};
+document.getElementById('scanRows').addEventListener('input',e=>{if(e.target.classList.contains('scanTitle'))scanNameDraft[e.target.dataset.cid]=e.target.value});
+document.getElementById('scanNamesSaveBtn').onclick=async()=>{const names={...scanNameDraft};document.querySelectorAll('.scanTitle').forEach(el=>names[el.dataset.cid]=el.value.trim());try{const r=await api('scan/names',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({names})});const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка');scanNameDraft=names;document.getElementById('scanStatus').textContent='Сохранено названий: '+d.saved}catch(e){document.getElementById('scanStatus').textContent='Ошибка: '+e.message}};
 document.getElementById('scanAddBtn').onclick=()=>{
  collect();const ids=[...document.querySelectorAll('.scanPick:checked')].map(x=>Number(x.dataset.cid));
  const selected=window.__scanFound||[];let count=0;
- ids.forEach(cid=>{const c=selected.find(x=>x.cid===cid);if(!c)return;const exists=channels.some(x=>x.url===c.url||x.tvg_id===String(cid));if(exists)return;channels.push({id:'new-scan-'+cid+'-'+(++newCounter),title:c.title,description:'Найдено сканированием IDC',group:'Общие',logo:c.logo,tvg_id:String(cid),url:c.url,hidden:false,deleted:false,is_new:true});count++});
+ ids.forEach(cid=>{const c=selected.find(x=>x.cid===cid);if(!c)return;const exists=channels.some(x=>x.url===c.url||x.tvg_id===String(cid));if(exists)return;channels.push({id:'new-scan-'+cid+'-'+(++newCounter),title:(scanNameDraft[cid]||document.querySelector('.scanTitle[data-cid="'+cid+'"]')?.value||c.title).trim(),description:'Найдено сканированием IDC',group:'Общие',logo:c.logo,tvg_id:String(cid),url:c.url,hidden:false,deleted:false,is_new:true});count++});
  render();status('Добавлено из сканирования: '+count+'. Для записи в исходный M3U нажмите «Применить изменения».');
 };
 setInterval(refreshScan,1200);refreshScan();load();
@@ -187,6 +190,22 @@ def read_edits() -> dict:
         return data if isinstance(data, dict) else {}
     except (OSError, json.JSONDecodeError):
         return {}
+
+
+def read_channel_names():
+    try:
+        data = json.loads(NAMES_FILE.read_text(encoding="utf-8"))
+        return {str(k): str(v).strip() for k, v in data.items() if str(k).isdigit() and str(v).strip()} if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+def write_channel_names(names):
+    clean = {str(k): str(v).strip() for k, v in names.items() if str(k).isdigit() and str(v).strip() and len(str(v)) <= 200}
+    NAMES_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = NAMES_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(clean, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(NAMES_FILE)
+    return len(clean)
 
 def http_text(url: str, timeout: int = 15) -> tuple[int, str, str]:
     req = urllib.request.Request(url, headers=SESSION_HEADERS)
@@ -299,6 +318,7 @@ def session_worker():
 def scan_worker(start: int, end: int, delay: float) -> None:
     try:
         _, existing, _, _ = load_channels()
+        saved_names = read_channel_names()
         known = set()
         for channel in existing:
             match = re.search(r"/hls/(\d+)/live1\.m3u8", channel.get("url", ""))
@@ -318,7 +338,7 @@ def scan_worker(start: int, end: int, delay: float) -> None:
                     if status == 200 and "#EXTM3U" in body:
                         found_url = final_url if final_url.startswith("https://") else url
                         with SCAN_LOCK:
-                            SCAN_STATE["found"].append({"cid": cid, "title": "IDC канал " + str(cid), "logo": f"https://iptvn.idc.md/img/ico/png/{cid}_512.png", "tvg_id": str(cid), "url": found_url})
+                            SCAN_STATE["found"].append({"cid": cid, "title": saved_names.get(str(cid), "IDC канал " + str(cid)), "logo": f"https://iptvn.idc.md/img/ico/png/{cid}_512.png", "tvg_id": str(cid), "url": found_url})
                 except Exception as err:
                     LOG.debug("IDC scan channel %s failed: %s", cid, err)
             with SCAN_LOCK:
@@ -418,6 +438,7 @@ def export_playlist(header: list[str], channels: list[dict], output: Path, domai
         extinf = set_attr(extinf, "tvg-logo", str(c.get("logo", ""))) if c.get("logo") else re.sub(r'(?<!\S)tvg-logo="[^"]*"\s*', "", extinf)
         extinf = set_attr(extinf, "group-title", str(c.get("group", ""))) if c.get("group") else re.sub(r'(?<!\S)group-title="[^"]*"\s*', "", extinf)
         extinf = set_attr(extinf, "description", str(c.get("description", ""))) if c.get("description") else re.sub(r'(?<!\S)description="[^"]*"\s*', "", extinf)
+        extinf = set_attr(extinf, "tvg-name", str(c.get("title", ""))) if c.get("title") else extinf
         extinf = set_title(extinf, str(c.get("title", "")))
         block[0] = extinf
         lines.extend(block)
@@ -455,6 +476,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"channels": public, "source": str(source), "output": str(output), "session": session_status, "domain": session_domain, "token_active": token_active, "last_ok": last_ok})
             except Exception as err:
                 return self.send_json(400, {"error": str(err)})
+        if path.endswith("/api/scan/names") or path == "/api/scan/names":
+            return self.send_json(200, {"names": read_channel_names()})
         if path.endswith("/api/scan") or path == "/api/scan":
             with SCAN_LOCK:
                 snapshot = dict(SCAN_STATE)
@@ -507,6 +530,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(202, {"ok": True})
             except Exception as err:
                 return self.send_json(400, {"error": str(err)})
+        if path.endswith("/api/scan/names") or path == "/api/scan/names":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                payload = json.loads(self.rfile.read(length) or b"{}")
+                names = payload.get("names", {})
+                if not isinstance(names, dict):
+                    raise ValueError("Ожидается словарь CID → название")
+                return self.send_json(200, {"ok": True, "saved": write_channel_names(names)})
+            except Exception as err:
+                return self.send_json(400, {"error": str(err)})
         if path.endswith("/api/scan/stop") or path == "/api/scan/stop":
             SCAN_STOP.set()
             return self.send_json(200, {"ok": True})
@@ -551,6 +584,7 @@ class Handler(BaseHTTPRequestHandler):
                 extinf = set_attr(block[0], "ha-id", channel["id"])
                 for attr, key in (("tvg-id", "tvg_id"), ("tvg-logo", "logo"), ("group-title", "group"), ("description", "description")):
                     extinf = set_attr(extinf, attr, channel[key]) if channel[key] else re.sub(r'(?<!\S)' + re.escape(attr) + r'="[^"]*"\s*', "", extinf)
+                extinf = set_attr(extinf, "tvg-name", channel["title"]) if channel["title"] else extinf
                 block[0] = set_title(extinf, channel["title"])
                 url_index = channel.get("url_index")
                 if url_index is not None and url_index < len(block):
