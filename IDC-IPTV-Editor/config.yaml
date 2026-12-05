@@ -1,5 +1,5 @@
 name: "IDC IPTV Editor"
-version: "0.1.39"
+version: "0.1.40"
 slug: "idc_iptv_editor"
 description: "RU: Редактор M3U с управлением каналами, логотипами и сканированием IDC. Поддерживает актуальную сессию и автоматически формирует выходной плейлист. Интерфейс на русском и английском. EN: M3U editor with channel, logo and IDC scanning tools. Keeps the IDC session active and automatically generates the output playlist. Russian and English interface."
 url: "https://github.com/bieskholodov/ha-addon/"
