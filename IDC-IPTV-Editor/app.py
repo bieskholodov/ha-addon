@@ -246,7 +246,7 @@ td.logo .logo-tools .logo-upload{
 <h2 style="font-size:18px;margin:0 0 12px">Просмотр канала</h2>
 <div class="preview-layout"><div class="preview-video-wrap"><video id="previewVideo" controls playsinline preload="none"></video><div class="preview-placeholder" id="previewPlaceholder">Выберите канал в списке</div></div>
 <div class="preview-info"><div class="preview-title" id="previewTitle">Канал не выбран</div><div class="preview-url" id="previewUrl"></div><div class="preview-controls"><button type="button" id="previewPrev">← Предыдущий</button><button type="button" id="previewNext">Следующий →</button></div><div class="preview-controls"><button type="button" id="previewHide" disabled>Скрыть канал</button><button type="button" id="previewDelete" style="background:#48252b;border-color:#87404a" disabled>Удалить канал</button><button type="button" id="previewStop">Остановить</button></div><div class="preview-error" id="previewStatus" role="status">Выбери канал для проверки.</div><p class="muted" style="font-size:12px">Скрытие исключает канал из выходного плейлиста, но сохраняет его в исходном. Удаление убирает канал из исходного плейлиста. Для сохранения нажми «Применить изменения».</p></div></div></section>
-<div class="toolbar"><input id="search" placeholder="Поиск по названию, группе, tvg-id…"><button type="button" id="toggleChannelsBtn" aria-expanded="true">Свернуть список каналов</button><label class="sort-toggle"><input type="checkbox" id="sortNumber" checked> По номеру</label><label class="sort-toggle"><input type="checkbox" id="sortName"> По названию</label><button id="reload">Перечитать исходный файл</button><button id="add">Добавить канал</button><button type="button" id="groupSelectedBtn">Сгруппировать</button><button class="primary" id="save">Применить изменения</button><button type="button" id="clearDatabaseBtn" style="background:#48252b;border-color:#87404a">Очистить базу данных</button></div>
+<div class="toolbar"><input id="search" placeholder="Поиск по названию, группе, tvg-id…"><button type="button" id="toggleChannelsBtn" aria-expanded="true">Свернуть список каналов</button><label class="sort-toggle"><input type="checkbox" id="sortNumber" checked> По номеру</label><label class="sort-toggle"><input type="checkbox" id="sortName"> По названию</label><button id="reload">Перечитать исходный файл</button><button id="add">Добавить канал</button><button type="button" id="groupSelectedBtn">Сгруппировать</button><button type="button" id="renameGroupBtn">Переименовать группу</button><button class="primary" id="save">Применить изменения</button><button type="button" id="clearDatabaseBtn" style="background:#48252b;border-color:#87404a">Очистить базу данных</button></div>
 <div id="status">Загрузка каналов…</div><div id="channelTableWrap" class="tablewrap"><table><thead><tr><th>Выбрать / №</th><th>Логотип / ссылка / файл</th><th>Название</th><th>Группа</th><th>tvg-id</th><th>URL потока</th><th>Скрыть</th><th>Удалить</th><th>Порядок</th></tr></thead><tbody id="rows"></tbody></table></div>
 <p class="muted">«Применить» сохраняет изменения в исходный файл. Перед записью создаётся резервная копия .bak.</p>
 <section style="margin:18px 0;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--panel)">
@@ -452,7 +452,19 @@ function collect(){
   c[el.dataset.key]=el.type==='checkbox'?el.checked:el.value;
  });
 }
-document.getElementById('rows').addEventListener('change',e=>{const key=e.target.dataset.key;if(!key)return;const c=channels.find(x=>x.id===e.target.dataset.id);if(c)c[key]=e.target.type==='checkbox'?e.target.checked:e.target.value;if(key==='hidden'&&c){e.target.closest('tr')?.classList.toggle('hiddenrow',c.hidden);if(c.hidden&&previewId===c.id)previewStep(1);}if(key==='deleted'&&c&&c.deleted&&previewId===c.id)previewStep(1);});
+// Объединяет каналы с одинаковым group в непрерывные блоки.
+// Порядок групп определяется первым появлением, порядок каналов внутри группы сохраняется.
+function normalizeGroupOrder(){
+ const groups=new Map(), ordered=[];
+ channels.forEach(c=>{
+  const name=String(c.group||'').trim();
+  if(!name){ordered.push(c);return;}
+  if(!groups.has(name)){const block=[];groups.set(name,block);ordered.push(block);}
+  groups.get(name).push(c);
+ });
+ channels=ordered.flatMap(item=>Array.isArray(item)?item:[item]);
+}
+document.getElementById('rows').addEventListener('change',e=>{const key=e.target.dataset.key;if(!key)return;const c=channels.find(x=>x.id===e.target.dataset.id);if(c)c[key]=e.target.type==='checkbox'?e.target.checked:e.target.value;if(key==='group'&&c){collect();normalizeGroupOrder();render();status('Каналы с одинаковым тегом группы собраны вместе. Названия каналов не изменены. Нажмите «Применить изменения».');return;}if(key==='hidden'&&c){e.target.closest('tr')?.classList.toggle('hiddenrow',c.hidden);if(c.hidden&&previewId===c.id)previewStep(1);}if(key==='deleted'&&c&&c.deleted&&previewId===c.id)previewStep(1);});
 document.getElementById('rows').addEventListener('input',e=>{if(e.target.dataset.key){const c=channels.find(x=>x.id===e.target.dataset.id);if(c)c[e.target.dataset.key]=e.target.value}});
 
 document.getElementById('rows').addEventListener('change',async e=>{
@@ -485,8 +497,19 @@ function channelNumber(c){
 }
 function applySort(mode){
  collect();
- if(mode==='number')channels.sort((a,b)=>channelNumber(a)-channelNumber(b)||String(a.title||'').localeCompare(String(b.title||''),'ru',{numeric:true,sensitivity:'base'}));
- if(mode==='name')channels.sort((a,b)=>String(a.title||'').localeCompare(String(b.title||''),'ru',{numeric:true,sensitivity:'base'}));
+ normalizeGroupOrder();
+ const blocks=[], seen=new Set();
+ channels.forEach(c=>{
+  const key=String(c.group||'').trim();
+  if(!key){blocks.push([c]);return;}
+  if(seen.has(key))return;
+  seen.add(key);blocks.push(channels.filter(x=>String(x.group||'').trim()===key));
+ });
+ const cmp=mode==='number'
+  ?(a,b)=>channelNumber(a)-channelNumber(b)||String(a.title||'').localeCompare(String(b.title||''),'ru',{numeric:true,sensitivity:'base'})
+  :(a,b)=>String(a.title||'').localeCompare(String(b.title||''),'ru',{numeric:true,sensitivity:'base'});
+ blocks.forEach(block=>block.sort(cmp));
+ channels=blocks.flat();
  render();
 }
 document.getElementById('sortNumber').addEventListener('change',e=>{
@@ -520,27 +543,38 @@ async function load(){
 document.getElementById('groupSelectedBtn').onclick=()=>{
  const selectedIds=[...document.querySelectorAll('#rows .group-pick:checked')].map(el=>el.dataset.id);
  if(!selectedIds.length){status('Сначала отметьте каналы галочками.');return;}
- const groupName=prompt('Введите название группы для выбранных каналов:');
+ collect();
+ const groupName=prompt('Введите тег группы для выбранных каналов:');
  if(groupName===null)return;
  const name=groupName.trim();
  if(!name){status('Название группы не указано.');return;}
- collect();
  const selectedSet=new Set(selectedIds);
- const firstSelectedIndex=channels.findIndex(c=>selectedSet.has(String(c.id)));
- const selectedChannels=channels.filter(c=>selectedSet.has(String(c.id)));
- let changed=0;
- selectedChannels.forEach(c=>{c.group=name;changed++;});
- const beforeCount=channels.slice(0,firstSelectedIndex).filter(c=>!selectedSet.has(String(c.id))).length;
- const remaining=channels.filter(c=>!selectedSet.has(String(c.id)));
- remaining.splice(beforeCount,0,...selectedChannels);
- channels=remaining;
+ selectedSet.forEach(id=>{const c=channels.find(x=>String(x.id)===id);if(c)c.group=name;});
+ normalizeGroupOrder();
  render();
- status('Выбранные каналы объединены в один блок группы «'+name+'» ('+changed+' шт.). Нажмите «Применить изменения» для сохранения.');
+ status('Каналы назначены группе «'+name+'». Все каналы с таким же тегом собраны рядом; названия каналов сохранены отдельно. Нажмите «Применить изменения».');
+};
+document.getElementById('renameGroupBtn').onclick=()=>{
+ collect();
+ const selected=[...document.querySelectorAll('#rows .group-pick:checked')].map(el=>channels.find(c=>String(c.id)===el.dataset.id)).filter(Boolean);
+ if(!selected.length){status('Отметьте хотя бы один канал нужной группы.');return;}
+ const oldNames=[...new Set(selected.map(c=>String(c.group||'').trim()).filter(Boolean))];
+ if(oldNames.length!==1){status('Выберите каналы только одной существующей группы.');return;}
+ const oldName=oldNames[0];
+ if(selected.some(c=>String(c.group||'').trim()!==oldName)){status('Выберите каналы только одной группы.');return;}
+ const next=prompt('Новое название группы «'+oldName+'»: ',oldName);
+ if(next===null)return;
+ const name=next.trim();
+ if(!name){status('Название группы не может быть пустым.');return;}
+ let count=0;
+ channels.forEach(c=>{if(String(c.group||'').trim()===oldName){c.group=name;count++;}});
+ normalizeGroupOrder();render();
+ status('Группа переименована: «'+oldName+'» → «'+name+'». Каналов: '+count+'. Названия каналов не изменены. Нажмите «Применить изменения».');
 };
 document.getElementById('reload').onclick=load;
-document.getElementById('add').onclick=()=>{collect();channels.push({id:'new-'+(++newCounter),title:'Новый канал',description:'',group:'',logo:'',tvg_id:'',url:'',hidden:false,deleted:false,is_new:true});render();status('Добавлен новый канал. Укажите название и URL потока, затем нажмите «Применить».')};
+document.getElementById('add').onclick=()=>{collect();channels.push({id:'new-'+(++newCounter),title:'Новый канал',description:'',group:'',logo:'',tvg_id:'',url:'',hidden:false,deleted:false,is_new:true});render();status('Добавлен новый канал. Укажите название, тег группы (если нужен) и URL потока, затем нажмите «Применить». Канал с существующим тегом автоматически встанет в блок этой группы.')};
 document.getElementById('save').onclick=async()=>{
- collect();status('Сохраняю правки и создаю выходной M3U…');
+ collect();normalizeGroupOrder();status('Сохраняю правки и создаю выходной M3U…');
  try{const r=await api('save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({channels})});const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка сохранения');status('Применено: '+d.source+' · резервная копия: '+d.backup+' · выходной файл: '+d.output+' · каналов: '+d.exported+' · скрыто: '+d.hidden+' · удалено: '+d.deleted);await load();
  }catch(e){status('Ошибка сохранения: '+e.message)}
 };
