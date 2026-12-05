@@ -221,8 +221,8 @@ td.logo .logo-tools .logo-upload{
 <div class="toolbar"><button type="button" class="primary" id="saveIdcSettings">Сохранить данные IDC</button><span class="muted" id="accountStatus"></span></div>
 </div>
 </section>
-<div class="toolbar"><input id="search" placeholder="Поиск по названию, группе, tvg-id…"><label class="sort-toggle"><input type="checkbox" id="sortNumber" checked> По номеру</label><label class="sort-toggle"><input type="checkbox" id="sortName"> По названию</label><button id="reload">Перечитать исходный файл</button><button id="add">Добавить канал</button><button class="primary" id="save">Применить изменения</button></div>
-<div id="status">Загрузка каналов…</div><div class="tablewrap"><table><thead><tr><th>№</th><th>Логотип / ссылка / файл</th><th>Название</th><th>Группа</th><th>tvg-id</th><th>URL потока</th><th>Скрыть</th><th>Удалить</th><th>Порядок</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="toolbar"><input id="search" placeholder="Поиск по названию, группе, tvg-id…"><button type="button" id="toggleChannelsBtn" aria-expanded="true">Свернуть список каналов</button><label class="sort-toggle"><input type="checkbox" id="sortNumber" checked> По номеру</label><label class="sort-toggle"><input type="checkbox" id="sortName"> По названию</label><button id="reload">Перечитать исходный файл</button><button id="add">Добавить канал</button><button class="primary" id="save">Применить изменения</button></div>
+<div id="status">Загрузка каналов…</div><div id="channelTableWrap" class="tablewrap"><table><thead><tr><th>№</th><th>Логотип / ссылка / файл</th><th>Название</th><th>Группа</th><th>tvg-id</th><th>URL потока</th><th>Скрыть</th><th>Удалить</th><th>Порядок</th></tr></thead><tbody id="rows"></tbody></table></div>
 <p class="muted">«Применить» сохраняет изменения в исходный файл. Перед записью создаётся резервная копия .bak.</p>
 <section style="margin:18px 0;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--panel)">
 <h2 style="font-size:18px;margin:0 0 12px">Фоновое сканирование IDC</h2>
@@ -256,11 +256,13 @@ td.logo .logo-tools .logo-upload{
 </section></main>
 <script>
 let channels=[]; let sourceInfo={}; let newCounter=0; let scanNameDraft={}; let initialSortApplied=false;
+let channelsCollapsed=localStorage.getItem('idc-channels-collapsed')==='1';
 const base=location.pathname.replace(/\/?$/,'/');
 const api=(path,opts={})=>fetch(base+'api/'+path,opts);
 
 const I18N={
 "Проверка мёртвых ссылок":"Dead-link checker","Проверяет URL потоков из исходного M3U. Проверка только читает ссылки и не меняет плейлист.":"Checks stream URLs from the source M3U. Scanning alone does not change the playlist.","Проверять только домены (через запятую, пусто = все)":"Only check these domains (comma-separated; blank = all)","Исключить домены":"Exclude domains","Автоскан, часов (0 = выключен)":"Auto scan interval, hours (0 = off)","Удаление проблемных ссылок":"Delete broken links","Ручное":"Manual","Автоматическое (только HTTP 404/410 и пустые URL)":"Automatic (HTTP 404/410 and empty URLs only)","Сохранить настройки проверки":"Save scan settings","Удалить выбранные проблемные каналы":"Delete selected broken channels","Выбрать все проблемные":"Select all broken","Только проблемные":"Broken only","Автоудаление затрагивает исходный M3U только для HTTP 404/410 и каналов без URL. Перед изменением создаётся резервная копия .bak. Ответы 401/403 и временные ошибки автоматически не удаляются.":"Auto-delete changes the source M3U only for HTTP 404/410 and channels without URLs. A .bak backup is created first. 401/403 and temporary errors are never auto-deleted.",
+"Свернуть список каналов":"Collapse channel list","Развернуть список каналов":"Expand channel list",
 "Управление эфиром · редактор M3U · сессия IDC":"Broadcast control · M3U editor · IDC session",
 "Настройки доступа IDC":"IDC access settings","Открыть настройки":"Open settings","Скрыть настройки":"Hide settings","Укажите данные абонента IDC. Пароль хранится в настройках аддона и не отображается повторно.":"Enter your IDC subscriber credentials. The password is stored in add-on settings and is not shown again.","Сервер IDC":"IDC server","Логин IDC":"IDC login","Пароль IDC":"IDC password","Логин":"Login","Показать пароль":"Show password","Сохранить данные IDC":"Save IDC credentials","Оставьте пустым, чтобы не менять":"Leave blank to keep the current password","Данные IDC сохранены. Обновляю сессию…":"IDC credentials saved. Refreshing session…","Сначала укажите логин и пароль IDC.":"Enter your IDC login and password first.",
 "Состояние сессии IDC":"IDC session status","Подключение…":"Connecting…","Состояние IDC":"IDC status","Домен потока":"Stream domain","Токен":"Token","Проверяется…":"Checking…","Последняя проверка":"Last check","Каналов в источнике":"Channels in source","Исходный плейлист":"Source playlist","Выходной плейлист":"Output playlist",
@@ -326,6 +328,19 @@ function setLanguage(lang){
  localStorage.setItem('idc-iptv-language',lang==='en'?'en':'ru');
  location.reload();
 }
+function updateChannelCollapse(){
+ const wrap=document.getElementById('channelTableWrap');
+ const button=document.getElementById('toggleChannelsBtn');
+ wrap.hidden=channelsCollapsed;
+ button.textContent=tr(channelsCollapsed?'Развернуть список каналов':'Свернуть список каналов');
+ button.setAttribute('aria-expanded',String(!channelsCollapsed));
+}
+document.getElementById('toggleChannelsBtn').onclick=()=>{
+ channelsCollapsed=!channelsCollapsed;
+ localStorage.setItem('idc-channels-collapsed',channelsCollapsed?'1':'0');
+ updateChannelCollapse();
+};
+updateChannelCollapse();
 document.getElementById('langRu').onclick=()=>setLanguage('ru');
 document.getElementById('langEn').onclick=()=>setLanguage('en');
 document.getElementById('accountToggle').onclick=()=>{
