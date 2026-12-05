@@ -24,6 +24,7 @@ DATA_DIR = Path("/data")
 OPTIONS_FILE = DATA_DIR / "options.json"
 EDITS_FILE = DATA_DIR / "channel_edits.json"
 NAMES_FILE = DATA_DIR / "channel_names.json"
+CATALOG_FILE = DATA_DIR / "idc_channel_catalog.json"
 HA_CONFIG_DIR = Path("/homeassistant")
 WWW_DIR = HA_CONFIG_DIR / "www"
 PORT = int(os.environ.get("PORT", "8099"))
@@ -193,20 +194,27 @@ def read_edits() -> dict:
 
 
 def read_channel_names():
+    return read_name_file(NAMES_FILE) | read_name_file(CATALOG_FILE)
+
+def read_name_file(path: Path) -> dict:
     try:
-        data = json.loads(NAMES_FILE.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
         return {str(k): str(v).strip() for k, v in data.items() if str(k).isdigit() and str(v).strip()} if isinstance(data, dict) else {}
     except (OSError, json.JSONDecodeError):
         return {}
 
-def write_channel_names(names):
-    clean = read_channel_names()
-    clean.update({str(k): str(v).strip() for k, v in names.items() if str(k).isdigit() and str(v).strip() and len(str(v)) <= 200})
-    NAMES_FILE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = NAMES_FILE.with_suffix(".tmp")
+def write_name_file(path: Path, names: dict) -> int:
+    clean = {str(k): str(v).strip() for k, v in names.items() if str(k).isdigit() and str(v).strip() and len(str(v)) <= 200}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(clean, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(NAMES_FILE)
+    tmp.replace(path)
     return len(clean)
+
+def write_channel_names(names):
+    manual = read_name_file(NAMES_FILE)
+    manual.update({str(k): str(v).strip() for k, v in names.items() if str(k).isdigit() and str(v).strip() and len(str(v)) <= 200})
+    return write_name_file(NAMES_FILE, manual)
 
 
 def fetch_idc_channel_names(host: str) -> int:
@@ -232,7 +240,7 @@ def fetch_idc_channel_names(host: str) -> int:
                 found[cid] = name
     if not found:
         raise RuntimeError("IDC channel_list не содержит каналов с полями id/name")
-    return write_channel_names(found)
+    return write_name_file(CATALOG_FILE, found)
 
 def http_text(url: str, timeout: int = 15) -> tuple[int, str, str]:
     req = urllib.request.Request(url, headers=SESSION_HEADERS)
