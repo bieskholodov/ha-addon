@@ -255,6 +255,7 @@ const base=location.pathname.replace(/\/?$/,'/');
 const api=(path,opts={})=>fetch(base+'api/'+path,opts);
 
 const I18N={
+"Проверка мёртвых ссылок":"Dead-link checker","Проверяет URL потоков из исходного M3U. Проверка только читает ссылки и не меняет плейлист.":"Checks stream URLs from the source M3U. Scanning alone does not change the playlist.","Проверять только домены (через запятую, пусто = все)":"Only check these domains (comma-separated; blank = all)","Исключить домены":"Exclude domains","Автоскан, часов (0 = выключен)":"Auto scan interval, hours (0 = off)","Удаление проблемных ссылок":"Delete broken links","Ручное":"Manual","Автоматическое (только HTTP 404/410 и пустые URL)":"Automatic (HTTP 404/410 and empty URLs only)","Сохранить настройки проверки":"Save scan settings","Удалить выбранные проблемные каналы":"Delete selected broken channels","Выбрать все проблемные":"Select all broken","Только проблемные":"Broken only","Автоудаление затрагивает исходный M3U только для HTTP 404/410 и каналов без URL. Перед изменением создаётся резервная копия .bak. Ответы 401/403 и временные ошибки автоматически не удаляются.":"Auto-delete changes the source M3U only for HTTP 404/410 and channels without URLs. A .bak backup is created first. 401/403 and temporary errors are never auto-deleted.",
 "Управление эфиром · редактор M3U · сессия IDC":"Broadcast control · M3U editor · IDC session",
 "Настройки доступа IDC":"IDC access settings","Открыть настройки":"Open settings","Скрыть настройки":"Hide settings","Укажите данные абонента IDC. Пароль хранится в настройках аддона и не отображается повторно.":"Enter your IDC subscriber credentials. The password is stored in add-on settings and is not shown again.","Сервер IDC":"IDC server","Логин IDC":"IDC login","Пароль IDC":"IDC password","Логин":"Login","Показать пароль":"Show password","Сохранить данные IDC":"Save IDC credentials","Оставьте пустым, чтобы не менять":"Leave blank to keep the current password","Данные IDC сохранены. Обновляю сессию…":"IDC credentials saved. Refreshing session…","Сначала укажите логин и пароль IDC.":"Enter your IDC login and password first.",
 "Состояние сессии IDC":"IDC session status","Подключение…":"Connecting…","Состояние IDC":"IDC status","Домен потока":"Stream domain","Токен":"Token","Проверяется…":"Checking…","Последняя проверка":"Last check","Каналов в источнике":"Channels in source","Исходный плейлист":"Source playlist","Выходной плейлист":"Output playlist",
@@ -782,7 +783,7 @@ def clean_domain_list(value) -> list[str]:
     if isinstance(value, list):
         raw = value
     else:
-        raw = re.split(r"[,;\\s]+", str(value or ""))
+        raw = re.split(r"[,;\s]+", str(value or ""))
     result = []
     for item in raw:
         host = str(item).strip().lower().rstrip(".")
@@ -846,7 +847,7 @@ def delete_dead_channels(channel_ids: list[str]) -> dict:
     for channel in kept:
         lines.extend(channel["block"])
     tmp = source.with_suffix(source.suffix + ".tmp")
-    tmp.write_text("\\n".join(lines).rstrip() + "\\n", encoding="utf-8")
+    tmp.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
     tmp.replace(source)
     edits = read_edits()
     for channel_id in ids:
