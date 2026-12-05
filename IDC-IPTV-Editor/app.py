@@ -164,7 +164,7 @@ main>section h2:before{content:"◉";display:grid;place-items:center;width:30px;
 #groupSelectedBtn{display:inline-block;padding:9px 11px!important;font-size:14px!important;min-width:max-content;white-space:nowrap}
 /* Таблица каналов: не прижимать элементы управления к правому краю */
 #channelTableWrap{display:block;width:100%;max-width:100%;min-width:0;overflow-x:auto;overflow-y:hidden;box-sizing:border-box;padding-right:8px}
-#channelTableWrap>table{min-width:1100px;width:1100px;table-layout:fixed}
+#channelTableWrap>table{min-width:1100px;width:100%;table-layout:auto}
 #channelTableWrap th:nth-child(9),#channelTableWrap td.actions{min-width:190px;white-space:nowrap;padding-right:14px!important}
 #channelTableWrap td.actions{display:table-cell}
 #channelTableWrap td.actions button{margin-right:4px}
