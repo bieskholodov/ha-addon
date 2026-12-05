@@ -180,8 +180,16 @@ td.logo .logo-tools .logo-upload{
   white-space:nowrap;
 }
 
+
+/* Переключатель языка */
+.language-switch{display:flex;gap:5px;margin-left:auto;align-items:center}
+.language-switch button{min-width:42px;padding:7px 10px;font-size:12px;border-radius:8px}
+.language-switch button.active{background:linear-gradient(135deg,#10a99e,#167e91);border-color:#24cbbb;color:#fff}
+.brand-row{flex-wrap:wrap}
+@media(max-width:560px){.language-switch{margin-left:0}}
+
 </style></head><body>
-<header><div class="head-inner"><div class="brand-row"><img class="brand-logo" src="./logo.png?v=0.1.18" alt="IDC"><div class="brand-copy"><h1><span>IDC</span> IPTV STUDIO</h1><div class="head-sub">Управление эфиром · редактор M3U · сессия IDC</div></div></div>
+<header><div class="head-inner"><div class="brand-row"><img class="brand-logo" src="./logo.png?v=0.1.18" alt="IDC"><div class="brand-copy"><h1><span>IDC</span> IPTV STUDIO</h1><div class="head-sub">Управление эфиром · редактор M3U · сессия IDC</div></div><div class="language-switch" aria-label="Language"><button type="button" id="langRu" class="active">RU</button><button type="button" id="langEn">EN</button></div></div>
 <section class="session-card" aria-label="Состояние сессии IDC"><div class="session-top"><span class="session-pill"><span class="session-dot"></span><span id="sessionState">Подключение…</span></span><span class="session-title">Состояние IDC</span></div>
 <div class="session-grid"><div class="session-item"><span class="session-label">Домен потока</span><span class="session-value" id="sessionDomain">—</span></div><div class="session-item"><span class="session-label">Токен</span><span class="session-value" id="sessionToken">Проверяется…</span></div><div class="session-item"><span class="session-label">Последняя проверка</span><span class="session-value" id="sessionCheck">—</span></div><div class="session-item"><span class="session-label">Каналов в источнике</span><span class="session-value" id="sessionChannels">—</span></div></div>
 <div class="session-paths"><div class="session-item"><span class="session-label">Исходный плейлист</span><span class="session-value" id="sessionSource">—</span></div><div class="session-item"><span class="session-label">Выходной плейлист</span><span class="session-value" id="sessionOutput">—</span></div></div></section></div></header>
@@ -200,8 +208,55 @@ td.logo .logo-tools .logo-upload{
 let channels=[]; let sourceInfo={}; let newCounter=0; let scanNameDraft={}; let initialSortApplied=false;
 const base=location.pathname.replace(/\/?$/,'/');
 const api=(path,opts={})=>fetch(base+'api/'+path,opts);
+
+const I18N={
+"Управление эфиром · редактор M3U · сессия IDC":"Broadcast control · M3U editor · IDC session",
+"Состояние сессии IDC":"IDC session status","Подключение…":"Connecting…","Состояние IDC":"IDC status","Домен потока":"Stream domain","Токен":"Token","Проверяется…":"Checking…","Последняя проверка":"Last check","Каналов в источнике":"Channels in source","Исходный плейлист":"Source playlist","Выходной плейлист":"Output playlist",
+"Поиск по названию, группе, tvg-id…":"Search by name, group, tvg-id…","По номеру":"By number","По названию":"By name","Перечитать исходный файл":"Reload source file","Добавить канал":"Add channel","Применить изменения":"Apply changes","Загрузка каналов…":"Loading channels…","№":"No.","Логотип / ссылка / файл":"Logo / URL / file","Название":"Name","Группа":"Group","URL потока":"Stream URL","Скрыть":"Hide","Удалить":"Delete","Порядок":"Order","«Применить» сохраняет изменения в исходный файл. Перед записью создаётся резервная копия .bak.":"“Apply” saves changes to the source file. A .bak backup is created before writing.",
+"Фоновое сканирование IDC":"IDC background scanner","С номера":"From","По номер":"To","Пауза, мс":"Delay, ms","Начать сканирование":"Start scan","Остановить":"Stop","Сканирование не запущено":"Scan not started","Найденные каналы":"Found channels","Сохранить названия":"Save names","Добавить выбранные в список":"Add selected to list","Названия можно исправить в таблице и сохранить для следующих сканирований.":"You can edit channel names in the table and save them for future scans.","Выбрать":"Select","Номер IDC":"IDC number","Проверенный URL":"Verified URL","Найденные каналы сначала добавляются в таблицу редактора. Чтобы записать их в исходный M3U и обновить выходной плейлист, нажмите «Применить изменения».":"Found channels are first added to the editor table. To write them to the source M3U and update the output playlist, click “Apply changes”.",
+"Нет логотипа":"No logo","Загрузить":"Upload","Выше":"Move up","Ниже":"Move down","Скрыть канал":"Hide channel","Удалить канал из выходного плейлиста":"Remove channel from output playlist","Активна":"Active","Не активен":"Inactive","Активен":"Active","Статус неизвестен":"Unknown status","Ещё не проверялся":"Not checked yet",
+"Читаю исходный плейлист…":"Reading source playlist…","Плейлист загружен · каналов:":"Playlist loaded · channels:","Ошибка:":"Error:","Добавлен новый канал. Укажите название и URL потока, затем нажмите «Применить».":"New channel added. Enter its name and stream URL, then click “Apply”.","Новый канал":"New channel","Сохраняю правки и создаю выходной M3U…":"Saving changes and creating output M3U…","Применено:":"Applied:","резервная копия:":"backup:","выходной файл:":"output file:","каналов:":"channels:","скрыто:":"hidden:","удалено:":"deleted:","Ошибка сохранения:":"Save error:","Логотип больше 2 МБ":"Logo is larger than 2 MB","Ошибка загрузки":"Upload error","Собственный логотип загружен. Нажмите «Применить изменения», чтобы записать его в M3U.":"Custom logo uploaded. Click “Apply changes” to write it to the M3U.","Ошибка загрузки логотипа:":"Logo upload error:","Загруженный логотип удалён. Нажмите «Применить изменения», чтобы сохранить исходный логотип в M3U.":"Uploaded logo removed. Click “Apply changes” to restore the original logo in the M3U.","Ошибка удаления логотипа:":"Logo deletion error:",
+"Проверено ":"Checked "," из ":" of "," · найдено:":" · found:"," · текущий номер:":" · current number:","Завершено. Проверено:":"Completed. Checked:","Ошибка статуса":"Status error","Ошибка запуска:":"Start error:","Не удалось запустить":"Could not start","Сохранено названий:":"Names saved:","Ошибка: ":"Error: ","Добавлено из сканирования:":"Added from scan:","Найдено сканированием IDC":"Found by IDC scan","Общие":"General","Для записи в исходный M3U нажмите «Применить изменения».":"Click “Apply changes” to write them to the source M3U.","Ошибка удаления":"Deletion error","Ошибка загрузки":"Loading error","Ошибка сохранения":"Save error"
+};
+let currentLanguage=localStorage.getItem('idc-iptv-language')||'ru';
+const textNodeOriginals=new WeakMap();
+function tr(value){
+ let out=String(value??'');
+ if(currentLanguage==='en'){
+  for(const [ru,en] of Object.entries(I18N).sort((a,b)=>b[0].length-a[0].length))out=out.split(ru).join(en);
+ }
+ return out;
+}
+function translatePage(){
+ const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+ let node;
+ while((node=walker.nextNode())){
+  if(node.parentElement?.closest('script,style'))continue;
+  if(!textNodeOriginals.has(node))textNodeOriginals.set(node,node.nodeValue);
+  node.nodeValue=tr(textNodeOriginals.get(node));
+ }
+ document.querySelectorAll('[placeholder],[aria-label],[title]').forEach(el=>{
+  for(const attr of ['placeholder','aria-label','title']){
+   if(!el.hasAttribute(attr))continue;
+   const key='__idc_'+attr;
+   if(!el.dataset[key])el.dataset[key]=el.getAttribute(attr);
+   el.setAttribute(attr,tr(el.dataset[key]));
+  }
+ });
+ document.getElementById('langRu')?.classList.toggle('active',currentLanguage==='ru');
+ document.getElementById('langEn')?.classList.toggle('active',currentLanguage==='en');
+ document.documentElement.lang=currentLanguage;
+}
+function setLanguage(lang){
+ currentLanguage=lang==='en'?'en':'ru';
+ localStorage.setItem('idc-iptv-language',currentLanguage);
+ translatePage();
+}
+document.getElementById('langRu').onclick=()=>setLanguage('ru');
+document.getElementById('langEn').onclick=()=>setLanguage('en');
+
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function status(s){document.getElementById('status').textContent=s}
+function status(s){document.getElementById('status').textContent=tr(s)}
 function field(c,k,cls=''){return '<input class="'+cls+'" data-id="'+c.id+'" data-key="'+k+'" value="'+esc(c[k]||'')+'">'}
 function render(){
  const q=document.getElementById('search').value.toLowerCase();
@@ -216,6 +271,7 @@ function render(){
    '<td class="actions"><button data-move="-1" data-id="'+c.id+'" title="Выше">↑</button><button data-move="1" data-id="'+c.id+'" title="Ниже">↓</button></td>';
   tbody.appendChild(tr);
  });
+ translatePage();
 }
 function collect(){
  document.querySelectorAll('[data-id][data-key]').forEach(el=>{
@@ -263,12 +319,12 @@ async function load(){
  channels=d.channels;sourceInfo=d;
  if(!initialSortApplied){channels.sort((a,b)=>channelNumber(a)-channelNumber(b)||String(a.title||'').localeCompare(String(b.title||''),'ru',{numeric:true,sensitivity:'base'}));document.getElementById('sortNumber').checked=true;document.getElementById('sortName').checked=false;initialSortApplied=true;}
  render();
- const state=d.session||'Статус неизвестен';const active=state.includes('Активна');
+ const state=tr(d.session||'Статус неизвестен');const active=state.includes('Активна');
  const stateEl=document.getElementById('sessionState');stateEl.textContent=state;
  const pill=stateEl.closest('.session-pill');pill.style.background=active?'#123b31':'#42212a';pill.style.color=active?'#86efc1':'#fda4af';pill.style.borderColor=active?'#21634f':'#7f3342';pill.querySelector('.session-dot').style.background=active?'#34d399':'#fb7185';pill.querySelector('.session-dot').style.boxShadow=active?'0 0 9px #34d399':'0 0 9px #fb7185';
  document.getElementById('sessionDomain').textContent=d.domain||'—';
- document.getElementById('sessionToken').textContent=d.token_active?'Активен':'Не активен';
- document.getElementById('sessionCheck').textContent=d.last_ok||'Ещё не проверялся';
+ document.getElementById('sessionToken').textContent=tr(d.token_active?'Активен':'Не активен');
+ document.getElementById('sessionCheck').textContent=d.last_ok||tr('Ещё не проверялся');
  document.getElementById('sessionChannels').textContent=channels.length;
  document.getElementById('sessionSource').textContent=d.source||'—';
  document.getElementById('sessionOutput').textContent=d.output||'—';
@@ -287,28 +343,28 @@ async function refreshScan(){
   const r=await api('scan');const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка статуса');
   window.__scanFound=d.found;
   const total=Math.max(0,d.end-d.start+1),pct=total?Math.round(d.checked/total*100):0;
-  document.getElementById('scanStatus').textContent=d.running?'Проверено '+d.checked+' из '+total+' · найдено: '+d.found.length+' · текущий номер: '+d.current:(d.error?'Ошибка: '+d.error:(d.finished_at?'Завершено. Проверено: '+d.checked+' · найдено: '+d.found.length:'Сканирование не запущено'));
+  document.getElementById('scanStatus').textContent=tr(d.running?'Проверено '+d.checked+' из '+total+' · найдено: '+d.found.length+' · текущий номер: '+d.current:(d.error?'Ошибка: '+d.error:(d.finished_at?'Завершено. Проверено: '+d.checked+' · найдено: '+d.found.length:'Сканирование не запущено')));
   document.getElementById('scanProgress').style.width=pct+'%';
   document.getElementById('scanStartBtn').disabled=d.running;document.getElementById('scanStopBtn').disabled=!d.running;
   const body=document.getElementById('scanRows');body.innerHTML='';
   d.found.forEach(c=>{const tr=document.createElement('tr');tr.innerHTML='<td class="check"><input type="checkbox" class="scanPick" data-cid="'+c.cid+'" checked></td><td>'+c.cid+'</td><td><img loading="lazy" src="'+esc(c.logo)+'" alt="Логотип '+c.cid+'" style="width:72px;height:48px;object-fit:contain" onerror="this.style.visibility=\'hidden\'"></td><td><input class="scanTitle" data-cid="'+c.cid+'" value="'+esc(scanNameDraft[c.cid]??c.title)+'" style="min-width:170px"></td><td style="max-width:380px;overflow-wrap:anywhere">'+esc(c.url)+'</td>';body.appendChild(tr)});
   document.getElementById('scanAddBtn').disabled=!d.found.length;
- }catch(e){document.getElementById('scanStatus').textContent='Ошибка: '+e.message}
+ }catch(e){document.getElementById('scanStatus').textContent=tr('Ошибка: ')+e.message}
 }
 document.getElementById('scanStartBtn').onclick=async()=>{
  const start=Number(document.getElementById('scanStart').value),end=Number(document.getElementById('scanEnd').value),delay=Number(document.getElementById('scanDelay').value);
- try{const r=await api('scan/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({start,end,delay})});const d=await r.json();if(!r.ok)throw Error(d.error||'Не удалось запустить');await refreshScan()}catch(e){document.getElementById('scanStatus').textContent='Ошибка запуска: '+e.message}
+ try{const r=await api('scan/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({start,end,delay})});const d=await r.json();if(!r.ok)throw Error(d.error||'Не удалось запустить');await refreshScan()}catch(e){document.getElementById('scanStatus').textContent=tr('Ошибка запуска:')+' '+e.message}
 };
 document.getElementById('scanStopBtn').onclick=async()=>{await api('scan/stop',{method:'POST'});await refreshScan()};
 document.getElementById('scanRows').addEventListener('input',e=>{if(e.target.classList.contains('scanTitle'))scanNameDraft[e.target.dataset.cid]=e.target.value});
-document.getElementById('scanNamesSaveBtn').onclick=async()=>{const names={...scanNameDraft};document.querySelectorAll('.scanTitle').forEach(el=>names[el.dataset.cid]=el.value.trim());try{const r=await api('scan/names',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({names})});const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка');scanNameDraft=names;document.getElementById('scanStatus').textContent='Сохранено названий: '+d.saved}catch(e){document.getElementById('scanStatus').textContent='Ошибка: '+e.message}};
+document.getElementById('scanNamesSaveBtn').onclick=async()=>{const names={...scanNameDraft};document.querySelectorAll('.scanTitle').forEach(el=>names[el.dataset.cid]=el.value.trim());try{const r=await api('scan/names',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({names})});const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка');scanNameDraft=names;document.getElementById('scanStatus').textContent=tr('Сохранено названий:')+' '+d.saved}catch(e){document.getElementById('scanStatus').textContent=tr('Ошибка: ')+e.message}};
 document.getElementById('scanAddBtn').onclick=()=>{
  collect();const ids=[...document.querySelectorAll('.scanPick:checked')].map(x=>Number(x.dataset.cid));
  const selected=window.__scanFound||[];let count=0;
  ids.forEach(cid=>{const c=selected.find(x=>x.cid===cid);if(!c)return;const exists=channels.some(x=>x.url===c.url||x.tvg_id===String(cid));if(exists)return;channels.push({id:'new-scan-'+cid+'-'+(++newCounter),title:(scanNameDraft[cid]||document.querySelector('.scanTitle[data-cid="'+cid+'"]')?.value||c.title).trim(),description:'Найдено сканированием IDC',group:'Общие',logo:c.logo,tvg_id:String(cid),url:c.url,hidden:false,deleted:false,is_new:true});count++});
  render();status('Добавлено из сканирования: '+count+'. Для записи в исходный M3U нажмите «Применить изменения».');
 };
-setInterval(refreshScan,1200);refreshScan();load();
+setInterval(refreshScan,1200);refreshScan();load();translatePage();
 </script></body></html>"""
 
 def read_options() -> dict:
