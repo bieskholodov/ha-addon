@@ -1245,7 +1245,7 @@ def make_stream_proxy_url(url: str) -> str:
     query = [(k, v) for k, v in urllib.parse.parse_qsl(parsed.query, keep_blank_values=True) if k.lower() != "ss"]
     clean = urllib.parse.urlunsplit((parsed.scheme or "https", parsed.netloc, parsed.path, urllib.parse.urlencode(query), ""))
     encoded = base64.urlsafe_b64encode(clean.encode("utf-8")).decode("ascii").rstrip("=")
-    return "/api/stream?u=" + urllib.parse.quote(encoded, safe="")
+    return "?u=" + urllib.parse.quote(encoded, safe="")
 
 def _valid_idc_stream_url(url: str, active_domain: str) -> bool:
     try:
@@ -1256,7 +1256,7 @@ def _valid_idc_stream_url(url: str, active_domain: str) -> bool:
             return False
         if not (host == active_domain.lower() or host.endswith(".idc.md")):
             return False
-        if not re.fullmatch(r"/hls/[0-9]+/[A-Za-z0-9._~!class Handler(BaseHTTPRequestHandler):'()*+,;=:@%/-]+", path):
+        if not re.fullmatch(r"/hls/[0-9]+/[A-Za-z0-9._~!()*+,;=:@%/-]+", path):
             return False
         if any(part in (".", "..") for part in path.split("/")):
             return False
