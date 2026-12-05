@@ -194,7 +194,7 @@ def read_edits() -> dict:
 
 
 def read_channel_names():
-    return read_name_file(NAMES_FILE) | read_name_file(CATALOG_FILE)
+    return read_name_file(CATALOG_FILE) | read_name_file(NAMES_FILE)
 
 def read_name_file(path: Path) -> dict:
     try:
