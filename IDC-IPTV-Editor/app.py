@@ -198,7 +198,6 @@ td.logo .logo-tools .logo-upload{
 .language-switch button.active{background:linear-gradient(135deg,#10a99e,#167e91);border-color:#24cbbb;color:#fff}
 .brand-row{flex-wrap:wrap}
 @media(max-width:560px){.language-switch{margin-left:0}}
-
 </style></head><body>
 <header><div class="head-inner"><div class="brand-row"><img class="brand-logo" src="./logo.png?v=0.1.18" alt="IDC"><div class="brand-copy"><h1><span>IDC</span> IPTV STUDIO</h1><div class="head-sub">Управление эфиром · редактор M3U · сессия IDC</div></div><div class="language-switch" aria-label="Language"><button type="button" id="langRu" class="active">RU</button><button type="button" id="langEn">EN</button></div></div>
 <section class="session-card" aria-label="Состояние сессии IDC"><div class="session-top"><span class="session-pill"><span class="session-dot"></span><span id="sessionState">Подключение…</span></span><span class="session-title">Состояние IDC</span></div>
@@ -221,7 +220,7 @@ td.logo .logo-tools .logo-upload{
 <div class="toolbar"><button type="button" class="primary" id="saveIdcSettings">Сохранить данные IDC</button><span class="muted" id="accountStatus"></span></div>
 </div>
 </section>
-<div class="toolbar"><input id="search" placeholder="Поиск по названию, группе, tvg-id…"><button type="button" id="toggleChannelsBtn" aria-expanded="true">Свернуть список каналов</button><label class="sort-toggle"><input type="checkbox" id="sortNumber" checked> По номеру</label><label class="sort-toggle"><input type="checkbox" id="sortName"> По названию</label><button id="reload">Перечитать исходный файл</button><button id="add">Добавить канал</button><button class="primary" id="save">Применить изменения</button></div>
+<div class="toolbar"><input id="search" placeholder="Поиск по названию, группе, tvg-id…"><button type="button" id="toggleChannelsBtn" aria-expanded="true">Свернуть список каналов</button><label class="sort-toggle"><input type="checkbox" id="sortNumber" checked> По номеру</label><label class="sort-toggle"><input type="checkbox" id="sortName"> По названию</label><button id="reload">Перечитать исходный файл</button><button id="add">Добавить канал</button><button class="primary" id="save">Применить изменения</button><button type="button" id="clearDatabaseBtn" style="background:#48252b;border-color:#87404a">Очистить базу данных</button></div>
 <div id="status">Загрузка каналов…</div><div id="channelTableWrap" class="tablewrap"><table><thead><tr><th>№</th><th>Логотип / ссылка / файл</th><th>Название</th><th>Группа</th><th>tvg-id</th><th>URL потока</th><th>Скрыть</th><th>Удалить</th><th>Порядок</th></tr></thead><tbody id="rows"></tbody></table></div>
 <p class="muted">«Применить» сохраняет изменения в исходный файл. Перед записью создаётся резервная копия .bak.</p>
 <section style="margin:18px 0;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--panel)">
@@ -267,7 +266,7 @@ let channelsCollapsed=localStorage.getItem('idc-channels-collapsed')==='1';
 const base=location.pathname.replace(/\/?$/,'/');
 const api=(path,opts={})=>fetch(base+'api/'+path,opts);
 
-const I18N={
+const I18N={"Очистить базу данных":"Clear database",
 "Ручное удаление каналов по домену":"Manual channel deletion by domain","Введите домен потока, чтобы найти все каналы с этим доменом. Выберите нужные каналы и удалите вручную. Автоудаление не используется.":"Enter a stream domain to find all channels using it. Select the channels you want and delete them manually. Automatic deletion is not used.","Домен потока":"Stream domain","Фильтровать":"Filter","Сбросить":"Reset","Введите домен для поиска":"Enter a domain to search","Выбрать все найденные":"Select all found","Удалить выбранные каналы":"Delete selected channels","Найдено каналов:":"Channels found:","Сначала выберите каналы":"Select channels first","Удалено каналов:":"Channels deleted:","Проверка мёртвых ссылок":"Dead-link checker","Проверяет URL потоков из исходного M3U. Проверка только читает ссылки и не меняет плейлист.":"Checks stream URLs from the source M3U. Scanning alone does not change the playlist.","Проверять только домены (через запятую, пусто = все)":"Only check these domains (comma-separated; blank = all)","Исключить домены":"Exclude domains","Автоскан, часов (0 = выключен)":"Auto scan interval, hours (0 = off)","Удаление проблемных ссылок":"Delete broken links","Ручное":"Manual","Автоматическое (только HTTP 404/410 и пустые URL)":"Automatic (HTTP 404/410 and empty URLs only)","Сохранить настройки проверки":"Save scan settings","Удалить выбранные проблемные каналы":"Delete selected broken channels","Выбрать все проблемные":"Select all broken","Только проблемные":"Broken only","Автоудаление затрагивает исходный M3U только для HTTP 404/410 и каналов без URL. Перед изменением создаётся резервная копия .bak. Ответы 401/403 и временные ошибки автоматически не удаляются.":"Auto-delete changes the source M3U only for HTTP 404/410 and channels without URLs. A .bak backup is created first. 401/403 and temporary errors are never auto-deleted.",
 "Свернуть список каналов":"Collapse channel list","Развернуть список каналов":"Expand channel list",
 "Свернуть найденные каналы":"Collapse found channels","Развернуть найденные каналы":"Expand found channels",
@@ -333,6 +332,13 @@ function translatePage(){
  document.getElementById('langEn')?.classList.toggle('active',currentLanguage==='en');
  document.documentElement.lang=currentLanguage;
 }
+document.getElementById('clearDatabaseBtn').onclick=async()=>{
+ if(!confirm('Очистить базу данных редактора? Будут удалены сохранённые правки, названия каналов сканирования, каталог, история проверок и загруженные логотипы. Исходный M3U, выходной плейлист, логин, пароль и настройки сохранятся.'))return;
+ const button=document.getElementById('clearDatabaseBtn');button.disabled=true;status('Очищаю базу данных…');
+ try{const r=await api('database/clear',{method:'POST'});const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка очистки');status('База данных очищена. Исходный плейлист и настройки сохранены.');await load();await refreshScan();await refreshDeadScan();}
+ catch(e){status('Ошибка очистки базы данных: '+e.message)}
+ finally{button.disabled=false}
+};
 function setLanguage(lang){
  localStorage.setItem('idc-iptv-language',lang==='en'?'en':'ru');
  location.reload();
@@ -397,8 +403,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 function status(s){document.getElementById('status').textContent=tr(s)}
 function field(c,k,cls=''){return '<input class="'+cls+'" data-id="'+c.id+'" data-key="'+k+'" value="'+esc(c[k]||'')+'">'}
 function render(){
- const q=document.getElementById('search').value.toLowerCase();
- const tbody=document.getElementById('rows'); tbody.innerHTML='';
+ const q=document.getElementById('search').value.toLowerCase(); const tbody=document.getElementById('rows'); tbody.innerHTML='';
  channels.forEach((c,i)=>{
   if(q&&!([c.title,c.group,c.tvg_id].join(' ').toLowerCase().includes(q)))return;
   const tr=document.createElement('tr'); if(c.hidden)tr.className='hiddenrow';
@@ -597,8 +602,7 @@ def safe_www_path(value: str, default: str) -> Path:
         raw_value = str(WWW_DIR / raw_value[len("/config/www/"):])
     elif raw_value.startswith("/homeassistant/www/") and HA_CONFIG_DIR != Path("/homeassistant"):
         raw_value = str(WWW_DIR / raw_value[len("/homeassistant/www/"):])
-    raw = Path(raw_value)
-    if raw.is_absolute():
+    raw = Path(raw_value)    if raw.is_absolute():
         path = raw
     elif raw.parts and raw.parts[0] == "www":
         path = HA_CONFIG_DIR / raw
@@ -797,8 +801,7 @@ def idc_token_alive(domain: str, token: str) -> bool:
 def rewrite_stream_url(url: str, domain: str, token: str) -> str:
     parsed = urllib.parse.urlsplit(url)
     if not parsed.hostname or not parsed.hostname.lower().endswith(".idc.md"):
-        return url
-    if not re.fullmatch(r"/hls/[^/]+/(?:live1\.m3u8|index\.m3u8)", parsed.path):
+        return url    if not re.fullmatch(r"/hls/[^/]+/(?:live1\.m3u8|index\.m3u8)", parsed.path):
         return url
     query = [(k, v) for k, v in urllib.parse.parse_qsl(parsed.query, keep_blank_values=True) if k.lower() != "ss"]
     query.append(("ss", token))
@@ -997,8 +1000,7 @@ def dead_scan_worker() -> None:
     try:
         _, channels, _, _ = load_channels()
         settings = read_dead_settings()
-        eligible, skipped = [], 0
-        for channel in channels:
+        eligible, skipped = [], 0        for channel in channels:
             if dead_domain_allowed(str(channel.get("url") or "").strip(), settings):
                 eligible.append(channel)
             else:
@@ -1197,8 +1199,7 @@ def export_playlist(header: list[str], channels: list[dict], output: Path, domai
         extinf = set_attr(extinf, "group-title", str(c.get("group", ""))) if c.get("group") else re.sub(r'(?<!\S)group-title="[^"]*"\s*', "", extinf)
         extinf = set_attr(extinf, "description", str(c.get("description", ""))) if c.get("description") else re.sub(r'(?<!\S)description="[^"]*"\s*', "", extinf)
         extinf = set_attr(extinf, "tvg-name", str(c.get("title", ""))) if c.get("title") else extinf
-        extinf = set_title(extinf, str(c.get("title", "")))
-        block[0] = extinf
+        extinf = set_title(extinf, str(c.get("title", "")))        block[0] = extinf
         lines.extend(block)
     output.parent.mkdir(parents=True, exist_ok=True)
     tmp = output.with_suffix(output.suffix + ".tmp")
@@ -1397,8 +1398,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(400, {"error": str(err)})
         if path.endswith("/api/channel-logo/delete") or path == "/api/channel-logo/delete":
             try:
-                length = int(self.headers.get("Content-Length", "0"))
-                payload = json.loads(self.rfile.read(length) or b"{}")
+                length = int(self.headers.get("Content-Length", "0"))                payload = json.loads(self.rfile.read(length) or b"{}")
                 channel_id = str(payload.get("id") or "")
                 logos = read_custom_logos()
                 item = logos.get(channel_id)
@@ -1479,6 +1479,34 @@ class Handler(BaseHTTPRequestHandler):
         if path.endswith("/api/scan/stop") or path == "/api/scan/stop":
             SCAN_STOP.set()
             return self.send_json(200, {"ok": True})
+        if path.endswith("/api/database/clear") or path == "/api/database/clear":
+            try:
+                with SCAN_LOCK:
+                    if SCAN_STATE["running"]:
+                        raise ValueError("Сначала остановите сканирование каналов")
+                with DEAD_LOCK:
+                    if DEAD_STATE["running"]:
+                        raise ValueError("Сначала остановите проверку ссылок")
+                # Очистка только вспомогательной базы редактора. Плейлисты,
+                # учётные данные IDC и настройки пользователя не затрагиваются.
+                for file_path in (EDITS_FILE, NAMES_FILE, CATALOG_FILE,
+                                  CUSTOM_LOGOS_FILE, DEAD_HISTORY_FILE):
+                    file_path.unlink(missing_ok=True)
+                if CUSTOM_LOGOS_DIR.exists():
+                    for logo_path in CUSTOM_LOGOS_DIR.iterdir():
+                        if logo_path.is_file() and re.fullmatch(r"[a-f0-9]{64}\\.(?:png|jpg|webp|gif)", logo_path.name):
+                            logo_path.unlink(missing_ok=True)
+                with DEAD_LOCK:
+                    DEAD_STATE.update({"running": False, "total": 0, "checked": 0,
+                                       "skipped": 0, "deleted": 0, "results": [],
+                                       "error": None, "started_at": None, "finished_at": None})
+                with SCAN_LOCK:
+                    SCAN_STATE.update({"running": False, "start": 0, "end": 0,
+                                       "current": 0, "checked": 0, "found": [],
+                                       "error": None, "started_at": None, "finished_at": None})
+                return self.send_json(200, {"ok": True})
+            except Exception as err:
+                return self.send_json(400, {"error": str(err)})
         if not (path.endswith("/api/save") or path == "/api/save"):
             return self.send_json(404, {"error": "Неизвестный API endpoint"})
         try:
