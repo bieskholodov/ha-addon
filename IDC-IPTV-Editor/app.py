@@ -236,7 +236,7 @@ td.logo .logo-tools .logo-upload{
 <div style="height:8px;background:#111827;border-radius:8px;overflow:hidden;margin:8px 0 14px"><div id="deadProgress" style="height:8px;width:0%;background:var(--accent)"></div></div>
 <div class="toolbar"><strong>Результаты проверки</strong><label class="sort-toggle"><input type="checkbox" id="deadOnlyBad" checked> Только проблемные</label></div>
 <div class="tablewrap"><table style="min-width:700px"><thead><tr><th>Канал</th><th>HTTP</th><th>Результат</th><th>URL</th></tr></thead><tbody id="deadRows"></tbody></table></div>
-</section></section></main>
+</section></main>
 <script>
 let channels=[]; let sourceInfo={}; let newCounter=0; let scanNameDraft={}; let initialSortApplied=false;
 const base=location.pathname.replace(/\/?$/,'/');
