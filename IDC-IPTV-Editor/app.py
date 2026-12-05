@@ -1298,7 +1298,7 @@ def proxy_stream_request(handler, encoded_url: str) -> None:
             if not _valid_idc_stream_url(final_url, domain):
                 handler.send_json(502, {"error": "IDC перенаправил запрос на недопустимый адрес"})
                 return
-            status = response.status
+            status = response.getcode()
             content_type = response.headers.get("Content-Type", "application/octet-stream")
             is_playlist = urllib.parse.urlsplit(final_url).path.lower().endswith(".m3u8") or "mpegurl" in content_type.lower()
             if is_playlist and status == 200:
