@@ -139,7 +139,7 @@ function render(){
  channels.forEach((c,i)=>{
   if(q&&!([c.title,c.description,c.group,c.tvg_id].join(' ').toLowerCase().includes(q)))return;
   const tr=document.createElement('tr'); if(c.hidden)tr.className='hiddenrow';
-  tr.innerHTML='<td class="num">'+(i+1)+'</td><td class="logo">'+(c.logo?'<img loading="lazy" src="'+esc(c.logo)+'" onerror="this.style.visibility=\\'hidden\\'">':'<div class="logo-empty">Нет логотипа</div>')+'<div class="logo-tools">'+field(c,'logo','logo-url')+'<label class="logo-upload">Загрузить<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-logo-file="'+esc(c.id)+'"></label>'+(c.custom_logo?'<button type="button" class="logo-delete" data-logo-delete="'+esc(c.id)+'">Удалить</button>':'')+'</div></td>'+
+  tr.innerHTML='<td class="num">'+(i+1)+'</td><td class="logo">'+(c.logo?'<img loading="lazy" src="'+esc(c.logo)+'" onerror="this.style.visibility=\'hidden\'">':'<div class="logo-empty">Нет логотипа</div>')+'<div class="logo-tools">'+field(c,'logo','logo-url')+'<label class="logo-upload">Загрузить<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-logo-file="'+esc(c.id)+'"></label>'+(c.custom_logo?'<button type="button" class="logo-delete" data-logo-delete="'+esc(c.id)+'">Удалить</button>':'')+'</div></td>'+
    '<td>'+field(c,'title','title')+'</td><td>'+field(c,'description','desc')+'</td><td>'+field(c,'group','group')+'</td><td>'+field(c,'tvg_id')+'</td><td>'+field(c,'url','url')+'</td>'+
    '<td class="check"><input type="checkbox" data-id="'+c.id+'" data-key="hidden" '+(c.hidden?'checked':'')+' aria-label="Скрыть канал"></td>'+
    '<td class="check"><input type="checkbox" data-id="'+c.id+'" data-key="deleted" '+(c.deleted?'checked':'')+' aria-label="Удалить канал из выходного плейлиста"></td>'+
@@ -863,11 +863,17 @@ class Handler(BaseHTTPRequestHandler):
             EDITS_FILE.parent.mkdir(parents=True, exist_ok=True)
             EDITS_FILE.write_text(json.dumps(new_edits, ensure_ascii=False, indent=2), encoding="utf-8")
             logo_overrides = read_custom_logos()
+            fresh_header, fresh_channels = parse_playlist(source)
+            fresh_by_id = {c["id"]: c for c in fresh_channels}
             for logo_id, logo_data in list(logo_overrides.items()):
-                if isinstance(logo_data, dict) and logo_data.get("deleted"):
+                saved_channel = fresh_by_id.get(logo_id)
+                if (not isinstance(logo_data, dict) or logo_data.get("deleted")
+                        or saved_channel is None or saved_channel.get("logo", "") != logo_data.get("url")):
+                    filename = str(logo_data.get("filename", "")) if isinstance(logo_data, dict) else ""
+                    if re.fullmatch(r"[a-f0-9]{64}\\.(?:png|jpg|webp|gif)", filename):
+                        (CUSTOM_LOGOS_DIR / filename).unlink(missing_ok=True)
                     logo_overrides.pop(logo_id, None)
             write_custom_logos(logo_overrides)
-            fresh_header, fresh_channels = parse_playlist(source)
             for channel in fresh_channels:
                 channel["hidden"] = bool(new_edits.get(channel["id"], {}).get("hidden", False))
             with SESSION_LOCK:
