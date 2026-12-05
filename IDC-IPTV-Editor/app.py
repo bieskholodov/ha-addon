@@ -208,6 +208,32 @@ def write_channel_names(names):
     tmp.replace(NAMES_FILE)
     return len(clean)
 
+
+def fetch_idc_channel_names(host: str) -> int:
+    """Load IDC's channel_list catalogue (groups[].channels[].id/name)."""
+    status, _, body = http_text(f"https://{host}/api/json/channel_list", timeout=15)
+    if status != 200:
+        raise RuntimeError(f"IDC channel_list вернул HTTP {status}")
+    data = json.loads(body)
+    found = {}
+    groups = data.get("groups", []) if isinstance(data, dict) else []
+    for group in groups if isinstance(groups, list) else []:
+        if not isinstance(group, dict):
+            continue
+        channels = group.get("channels", [])
+        if not isinstance(channels, list):
+            continue
+        for channel in channels:
+            if not isinstance(channel, dict):
+                continue
+            cid = str(channel.get("id", "")).strip()
+            name = str(channel.get("name", "")).strip()
+            if cid.isdigit() and name:
+                found[cid] = name
+    if not found:
+        raise RuntimeError("IDC channel_list не содержит каналов с полями id/name")
+    return write_channel_names(found)
+
 def http_text(url: str, timeout: int = 15) -> tuple[int, str, str]:
     req = urllib.request.Request(url, headers=SESSION_HEADERS)
     try:
@@ -237,6 +263,11 @@ def idc_login_and_get_token() -> tuple[str, str]:
         sid = match.group(1) if match else None
     if not sid:
         raise RuntimeError("IDC API не вернул токен сессии")
+    try:
+        count = fetch_idc_channel_names(host)
+        LOG.info("IDC channel catalogue loaded: %s channel names", count)
+    except Exception as err:
+        LOG.warning("IDC channel catalogue is unavailable; saved/manual names will be used: %s", err)
     domains = re.findall(r"(iptv-[a-z0-9-]+\.idc\.md)", login_text, re.I)
     stream_domains = [d for d in domains if not d.lower().startswith("iptvn.")]
     domain = stream_domains[0] if stream_domains else "iptv-live.idc.md"
