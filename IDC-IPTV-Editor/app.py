@@ -602,7 +602,8 @@ def safe_www_path(value: str, default: str) -> Path:
         raw_value = str(WWW_DIR / raw_value[len("/config/www/"):])
     elif raw_value.startswith("/homeassistant/www/") and HA_CONFIG_DIR != Path("/homeassistant"):
         raw_value = str(WWW_DIR / raw_value[len("/homeassistant/www/"):])
-    raw = Path(raw_value)    if raw.is_absolute():
+    raw = Path(raw_value)
+    if raw.is_absolute():
         path = raw
     elif raw.parts and raw.parts[0] == "www":
         path = HA_CONFIG_DIR / raw
