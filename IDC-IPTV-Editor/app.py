@@ -233,6 +233,13 @@ td.logo .logo-tools .logo-upload{
 <p class="muted">Найденные каналы сначала добавляются в таблицу редактора. Чтобы записать их в исходный M3U и обновить выходной плейлист, нажмите «Применить изменения».</p>
 </section>
 <section style="margin:18px 0;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--panel)">
+<h2 style="font-size:18px;margin:0 0 12px">Ручное удаление каналов по домену</h2>
+<p class="muted">Введите домен потока, чтобы найти все каналы с этим доменом. Выберите нужные каналы и удалите вручную. Автоудаление не используется.</p>
+<div class="toolbar"><label style="flex:1;min-width:260px">Домен потока<input id="manualDomainFilter" placeholder="stream8.cinerama.uz"></label><button class="primary" id="manualDomainFilterBtn">Фильтровать</button><button id="manualDomainResetBtn">Сбросить</button></div>
+<div class="toolbar"><strong id="manualDomainCount">Введите домен для поиска</strong><label class="sort-toggle"><input type="checkbox" id="manualDomainSelectAll"> Выбрать все найденные</label><button id="manualDomainDeleteBtn" disabled>Удалить выбранные каналы</button></div>
+<div class="tablewrap"><table style="min-width:700px"><thead><tr><th>Выбрать</th><th>Канал</th><th>Группа</th><th>Домен</th><th>URL потока</th></tr></thead><tbody id="manualDomainRows"></tbody></table></div>
+</section>
+<section style="margin:18px 0;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--panel)">
 <h2 style="font-size:18px;margin:0 0 12px">Проверка мёртвых ссылок</h2>
 <p class="muted">Проверяет URL потоков из исходного M3U. Проверка только читает ссылки и не меняет плейлист.</p>
 <div class="toolbar">
@@ -536,6 +543,33 @@ document.getElementById('deadDeleteBtn').onclick=async()=>{
  if(!ids.length){document.getElementById('deadStatus').textContent='Сначала отметьте проблемные каналы.';return}
  if(!confirm('Удалить выбранные каналы из исходного M3U? Перед удалением будет создана копия .bak.'))return;
  try{const r=await api('dead-scan/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids})});const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка удаления');document.getElementById('deadStatus').textContent='Удалено каналов: '+d.deleted+' · резервная копия: '+d.backup;await load();await refreshDeadScan()}catch(e){document.getElementById('deadStatus').textContent='Ошибка удаления: '+e.message}
+};
+let manualDomainMatches=[];
+function manualHost(url){try{return new URL(url,location.href).hostname.toLowerCase().replace(/\\.$/,'')}catch(e){return ''}}
+function renderManualDomainMatches(){
+ const body=document.getElementById('manualDomainRows');body.innerHTML='';
+ manualDomainMatches.forEach(c=>{const tr=document.createElement('tr');tr.innerHTML='<td class="check"><input type="checkbox" class="manualDomainPick" data-id="'+esc(c.id)+'"></td><td>'+esc(c.title||'Без названия')+'</td><td>'+esc(c.group||'')+'</td><td>'+esc(manualHost(c.url))+'</td><td style="max-width:420px;overflow-wrap:anywhere">'+esc(c.url||'')+'</td>';body.appendChild(tr)});
+ document.getElementById('manualDomainCount').textContent='Найдено каналов: '+manualDomainMatches.length;
+ document.getElementById('manualDomainSelectAll').checked=false;
+ document.getElementById('manualDomainDeleteBtn').disabled=!manualDomainMatches.length;
+}
+async function filterManualDomain(){
+ const domain=document.getElementById('manualDomainFilter').value.trim().toLowerCase().replace(/^https?:\\/\\//,'').replace(/\\/$/,'').split('/')[0];
+ if(!domain){manualDomainMatches=[];renderManualDomainMatches();document.getElementById('manualDomainCount').textContent='Введите домен для поиска';return}
+ try{const r=await api('channels');const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка загрузки');manualDomainMatches=(d.channels||[]).filter(c=>{const host=manualHost(c.url);return host===domain||host.endsWith('.'+domain)});renderManualDomainMatches()}
+ catch(e){document.getElementById('manualDomainCount').textContent='Ошибка: '+e.message}
+}
+document.getElementById('manualDomainFilterBtn').onclick=filterManualDomain;
+document.getElementById('manualDomainFilter').addEventListener('keydown',e=>{if(e.key==='Enter')filterManualDomain()});
+document.getElementById('manualDomainResetBtn').onclick=()=>{document.getElementById('manualDomainFilter').value='';manualDomainMatches=[];renderManualDomainMatches();document.getElementById('manualDomainCount').textContent='Введите домен для поиска'};
+document.getElementById('manualDomainSelectAll').onchange=e=>document.querySelectorAll('.manualDomainPick').forEach(x=>x.checked=e.target.checked);
+document.getElementById('manualDomainRows').addEventListener('change',e=>{if(e.target.classList.contains('manualDomainPick')){const picks=[...document.querySelectorAll('.manualDomainPick')];document.getElementById('manualDomainSelectAll').checked=picks.length>0&&picks.every(x=>x.checked)}});
+document.getElementById('manualDomainDeleteBtn').onclick=async()=>{
+ const ids=[...document.querySelectorAll('.manualDomainPick:checked')].map(x=>x.dataset.id);
+ if(!ids.length){document.getElementById('manualDomainCount').textContent='Сначала выберите каналы';return}
+ if(!confirm('Удалить выбранные каналы из исходного M3U? Перед удалением будет создана резервная копия .bak.'))return;
+ try{const r=await api('dead-scan/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids})});const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка удаления');document.getElementById('manualDomainCount').textContent='Удалено каналов: '+d.deleted+' · резервная копия: '+d.backup;await load();await filterManualDomain()}
+ catch(e){document.getElementById('manualDomainCount').textContent='Ошибка удаления: '+e.message}
 };
 setInterval(refreshDeadScan,1500);loadDeadSettings();refreshDeadScan();
 loadIdcSettings();load();translatePage();
