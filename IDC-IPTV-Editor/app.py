@@ -22,6 +22,7 @@ from urllib.parse import urlparse
 LOG = logging.getLogger("idc_iptv_editor")
 DATA_DIR = Path("/data")
 OPTIONS_FILE = DATA_DIR / "options.json"
+CREDENTIALS_FILE = DATA_DIR / "idc_credentials.json"
 EDITS_FILE = DATA_DIR / "channel_edits.json"
 NAMES_FILE = DATA_DIR / "channel_names.json"
 CATALOG_FILE = DATA_DIR / "idc_channel_catalog.json"
@@ -437,9 +438,16 @@ setInterval(refreshScan,1200);refreshScan();loadIdcSettings();load();translatePa
 def read_options() -> dict:
     try:
         data = json.loads(OPTIONS_FILE.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
+        options = data if isinstance(data, dict) else {}
     except (OSError, json.JSONDecodeError):
-        return {}
+        options = {}
+    try:
+        credentials = json.loads(CREDENTIALS_FILE.read_text(encoding="utf-8"))
+        if isinstance(credentials, dict):
+            options.update({key: credentials[key] for key in ("host", "login", "password") if key in credentials})
+    except (OSError, json.JSONDecodeError):
+        pass
+    return options
 
 def safe_www_path(value: str, default: str) -> Path:
     raw_value = str(value or default).strip()
@@ -974,14 +982,16 @@ class Handler(BaseHTTPRequestHandler):
                 if not login or len(login) > 256 or len(password) > 1024:
                     raise ValueError("Проверьте логин и пароль IDC")
                 options = read_options()
-                options.update({"host": host, "login": login})
+                credentials = {"host": host, "login": login}
                 if password:
-                    options["password"] = password
-                OPTIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
-                tmp = OPTIONS_FILE.with_suffix(".tmp")
-                tmp.write_text(json.dumps(options, ensure_ascii=False, indent=2), encoding="utf-8")
+                    credentials["password"] = password
+                elif options.get("password"):
+                    credentials["password"] = options["password"]
+                CREDENTIALS_FILE.parent.mkdir(parents=True, exist_ok=True)
+                tmp = CREDENTIALS_FILE.with_suffix(".tmp")
+                tmp.write_text(json.dumps(credentials, ensure_ascii=False, indent=2), encoding="utf-8")
                 os.chmod(tmp, 0o600)
-                tmp.replace(OPTIONS_FILE)
+                tmp.replace(CREDENTIALS_FILE)
                 with SESSION_LOCK:
                     SESSION["ss"] = None
                     SESSION["status"] = "Ожидание авторизации"
