@@ -168,6 +168,18 @@ td.logo .logo-tools .logo-url,
 td.logo .logo-tools .logo-upload,
 td.logo .logo-tools .logo-delete{display:block;width:64px!important;min-width:64px;max-width:64px;box-sizing:border-box}
 
+
+/* Компактная подпись на кнопке загрузки логотипа */
+td.logo .logo-tools .logo-upload{
+  font-size:10px!important;
+  line-height:1.2;
+  text-align:center;
+  justify-content:center;
+  align-items:center;
+  padding:6px 2px!important;
+  white-space:nowrap;
+}
+
 </style></head><body>
 <header><div class="head-inner"><div class="brand-row"><img class="brand-logo" src="./logo.png?v=0.1.18" alt="IDC"><div class="brand-copy"><h1><span>IDC</span> IPTV STUDIO</h1><div class="head-sub">Управление эфиром · редактор M3U · сессия IDC</div></div></div>
 <section class="session-card" aria-label="Состояние сессии IDC"><div class="session-top"><span class="session-pill"><span class="session-dot"></span><span id="sessionState">Подключение…</span></span><span class="session-title">Состояние IDC</span></div>
