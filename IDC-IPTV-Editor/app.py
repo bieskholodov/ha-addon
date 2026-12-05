@@ -1202,7 +1202,8 @@ def export_playlist(header: list[str], channels: list[dict], output: Path, domai
         extinf = set_attr(extinf, "group-title", str(c.get("group", ""))) if c.get("group") else re.sub(r'(?<!\S)group-title="[^"]*"\s*', "", extinf)
         extinf = set_attr(extinf, "description", str(c.get("description", ""))) if c.get("description") else re.sub(r'(?<!\S)description="[^"]*"\s*', "", extinf)
         extinf = set_attr(extinf, "tvg-name", str(c.get("title", ""))) if c.get("title") else extinf
-        extinf = set_title(extinf, str(c.get("title", "")))        block[0] = extinf
+        extinf = set_title(extinf, str(c.get("title", "")))
+        block[0] = extinf
         lines.extend(block)
     output.parent.mkdir(parents=True, exist_ok=True)
     tmp = output.with_suffix(output.suffix + ".tmp")
@@ -1401,7 +1402,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(400, {"error": str(err)})
         if path.endswith("/api/channel-logo/delete") or path == "/api/channel-logo/delete":
             try:
-                length = int(self.headers.get("Content-Length", "0"))                payload = json.loads(self.rfile.read(length) or b"{}")
+                length = int(self.headers.get("Content-Length", "0"))
+                payload = json.loads(self.rfile.read(length) or b"{}")
                 channel_id = str(payload.get("id") or "")
                 logos = read_custom_logos()
                 item = logos.get(channel_id)
