@@ -40,6 +40,9 @@ SCAN_LOCK = threading.RLock()
 SCAN_STOP = threading.Event()
 CREDENTIALS_CHANGED = threading.Event()
 SCAN_STATE = {"running": False, "start": 0, "end": 0, "current": 0, "checked": 0, "found": [], "error": None, "started_at": None, "finished_at": None}
+DEAD_LOCK = threading.RLock()
+DEAD_STOP = threading.Event()
+DEAD_STATE = {"running": False, "total": 0, "checked": 0, "results": [], "error": None, "started_at": None, "finished_at": None}
 SESSION_OPENER = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 SESSION_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36",
@@ -225,7 +228,15 @@ td.logo .logo-tools .logo-upload{
 <div class="toolbar"><strong>Найденные каналы</strong><button id="scanNamesSaveBtn">Сохранить названия</button><button id="scanAddBtn" disabled>Добавить выбранные в список</button></div><p class="muted">Названия можно исправить в таблице и сохранить для следующих сканирований.</p>
 <div class="tablewrap"><table style="min-width:600px"><thead><tr><th>Выбрать</th><th>Номер IDC</th><th>Логотип</th><th>Название</th><th>Проверенный URL</th></tr></thead><tbody id="scanRows"></tbody></table></div>
 <p class="muted">Найденные каналы сначала добавляются в таблицу редактора. Чтобы записать их в исходный M3U и обновить выходной плейлист, нажмите «Применить изменения».</p>
-</section></main>
+</section>
+<section style="margin:18px 0;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--panel)">
+<h2 style="font-size:18px;margin:0 0 12px">Проверка мёртвых ссылок</h2>
+<p class="muted">Проверяет URL потоков из исходного M3U. Проверка только читает ссылки и не меняет плейлист.</p>
+<div class="toolbar"><button class="primary" id="deadStartBtn">Проверить ссылки</button><button id="deadStopBtn" disabled>Остановить</button><span id="deadStatus" class="muted">Проверка не запускалась</span></div>
+<div style="height:8px;background:#111827;border-radius:8px;overflow:hidden;margin:8px 0 14px"><div id="deadProgress" style="height:8px;width:0%;background:var(--accent)"></div></div>
+<div class="toolbar"><strong>Результаты проверки</strong><label class="sort-toggle"><input type="checkbox" id="deadOnlyBad" checked> Только проблемные</label></div>
+<div class="tablewrap"><table style="min-width:700px"><thead><tr><th>Канал</th><th>HTTP</th><th>Результат</th><th>URL</th></tr></thead><tbody id="deadRows"></tbody></table></div>
+</section></section></main>
 <script>
 let channels=[]; let sourceInfo={}; let newCounter=0; let scanNameDraft={}; let initialSortApplied=false;
 const base=location.pathname.replace(/\/?$/,'/');
@@ -432,7 +443,22 @@ document.getElementById('scanAddBtn').onclick=()=>{
  ids.forEach(cid=>{const c=selected.find(x=>x.cid===cid);if(!c)return;const exists=channels.some(x=>x.url===c.url||x.tvg_id===String(cid));if(exists)return;channels.push({id:'new-scan-'+cid+'-'+(++newCounter),title:(scanNameDraft[cid]||document.querySelector('.scanTitle[data-cid="'+cid+'"]')?.value||c.title).trim(),description:'Найдено сканированием IDC',group:'Общие',logo:c.logo,tvg_id:String(cid),url:c.url,hidden:false,deleted:false,is_new:true});count++});
  render();status('Добавлено из сканирования: '+count+'. Для записи в исходный M3U нажмите «Применить изменения».');
 };
-setInterval(refreshScan,1200);refreshScan();loadIdcSettings();load();translatePage();
+setInterval(refreshScan,1200);refreshScan();async function refreshDeadScan(){
+ try{
+  const r=await api('dead-scan');const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка');
+  const bad=d.results.filter(x=>!x.ok).length,total=d.total||0,pct=total?Math.round(d.checked/total*100):0;
+  document.getElementById('deadStatus').textContent=d.running?'Проверено '+d.checked+' из '+total+' · проблемных: '+bad:(d.error?'Ошибка: '+d.error:(d.finished_at?'Завершено · проверено: '+d.checked+' · проблемных: '+bad:'Проверка не запускалась'));
+  document.getElementById('deadProgress').style.width=pct+'%';
+  document.getElementById('deadStartBtn').disabled=d.running;document.getElementById('deadStopBtn').disabled=!d.running;
+  const only=document.getElementById('deadOnlyBad').checked,body=document.getElementById('deadRows');body.innerHTML='';
+  d.results.filter(x=>!only||!x.ok).forEach(x=>{const tr=document.createElement('tr');tr.innerHTML='<td>'+esc(x.title||'Без названия')+(x.group?' <span class="muted">· '+esc(x.group)+'</span>':'')+'</td><td>'+(x.http??'—')+'</td><td style="color:'+(x.ok?'#86efac':'#fca5a5')+'">'+esc(x.status)+'</td><td style="max-width:460px;overflow-wrap:anywhere">'+esc(x.url||'—')+'</td>';body.appendChild(tr)});
+ }catch(e){document.getElementById('deadStatus').textContent='Ошибка: '+e.message}
+}
+document.getElementById('deadStartBtn').onclick=async()=>{try{const r=await api('dead-scan/start',{method:'POST'});const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка запуска');await refreshDeadScan()}catch(e){document.getElementById('deadStatus').textContent='Ошибка запуска: '+e.message}};
+document.getElementById('deadStopBtn').onclick=async()=>{await api('dead-scan/stop',{method:'POST'});await refreshDeadScan()};
+document.getElementById('deadOnlyBad').onchange=refreshDeadScan;
+setInterval(refreshDeadScan,1500);refreshDeadScan();
+loadIdcSettings();load();translatePage();
 </script></body></html>"""
 
 def read_options() -> dict:
@@ -709,6 +735,48 @@ def session_worker():
         CREDENTIALS_CHANGED.wait(delay)
         CREDENTIALS_CHANGED.clear()
 
+def probe_stream(url: str, timeout: int = 10) -> tuple[int | None, str]:
+    """Probe a stream without downloading the full media: request only a tiny byte range."""
+    if not url.startswith(("http://", "https://")):
+        return None, "Некорректный URL"
+    req = urllib.request.Request(url, headers={**SESSION_HEADERS, "Range": "bytes=0-2047", "Accept": "*/*"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as response:
+            response.read(2048)
+            code = response.status
+            if code in (200, 206):
+                return code, "Доступна"
+            return code, "HTTP " + str(code)
+    except urllib.error.HTTPError as err:
+        try: err.read(512)
+        except Exception: pass
+        return err.code, ("Требуется авторизация" if err.code in (401, 403) else "HTTP " + str(err.code))
+    except Exception as err:
+        return None, "Ошибка соединения: " + str(err)[:180]
+
+def dead_scan_worker() -> None:
+    try:
+        _, channels, _, _ = load_channels()
+        with DEAD_LOCK:
+            DEAD_STATE["total"] = len(channels)
+        for channel in channels:
+            if DEAD_STOP.is_set():
+                break
+            url = str(channel.get("url") or "").strip()
+            code, message = probe_stream(url) if url else (None, "URL отсутствует")
+            item = {"id": channel.get("id", ""), "title": channel.get("title", ""), "group": channel.get("group", ""), "url": url, "http": code, "status": message, "ok": code in (200, 206)}
+            with DEAD_LOCK:
+                DEAD_STATE["results"].append(item)
+                DEAD_STATE["checked"] += 1
+            DEAD_STOP.wait(0.25)
+    except Exception as err:
+        with DEAD_LOCK:
+            DEAD_STATE["error"] = str(err)
+    finally:
+        with DEAD_LOCK:
+            DEAD_STATE["running"] = False
+            DEAD_STATE["finished_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+
 def scan_worker(start: int, end: int, delay: float) -> None:
     try:
         _, existing, _, _ = load_channels()
@@ -923,6 +991,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"channels": public, "source": str(source), "output": str(output), "session": session_status, "domain": session_domain, "token_active": token_active, "last_ok": last_ok})
             except Exception as err:
                 return self.send_json(400, {"error": str(err)})
+        if path.endswith("/api/dead-scan") or path == "/api/dead-scan":
+            with DEAD_LOCK:
+                snapshot = dict(DEAD_STATE)
+                snapshot["results"] = list(DEAD_STATE["results"])
+            return self.send_json(200, snapshot)
         if path.endswith("/api/scan/names") or path == "/api/scan/names":
             return self.send_json(200, {"names": read_channel_names()})
         if path.endswith("/api/scan") or path == "/api/scan":
@@ -1045,6 +1118,20 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"ok": True, "logo": item.get("original_logo", "")})
             except Exception as err:
                 return self.send_json(400, {"error": str(err)})
+        if path.endswith("/api/dead-scan/start") or path == "/api/dead-scan/start":
+            try:
+                with DEAD_LOCK:
+                    if DEAD_STATE["running"]:
+                        raise ValueError("Проверка уже выполняется")
+                    DEAD_STOP.clear()
+                    DEAD_STATE.update({"running": True, "total": 0, "checked": 0, "results": [], "error": None, "started_at": time.strftime("%Y-%m-%d %H:%M:%S"), "finished_at": None})
+                threading.Thread(target=dead_scan_worker, name="dead-link-scan", daemon=True).start()
+                return self.send_json(202, {"ok": True})
+            except Exception as err:
+                return self.send_json(400, {"error": str(err)})
+        if path.endswith("/api/dead-scan/stop") or path == "/api/dead-scan/stop":
+            DEAD_STOP.set()
+            return self.send_json(200, {"ok": True})
         if path.endswith("/api/scan/start") or path == "/api/scan/start":
             try:
                 length = int(self.headers.get("Content-Length", "0"))
