@@ -37,6 +37,7 @@ SESSION = {"ss": None, "domain": "iptv-live.idc.md", "status": "Ожидание
 SESSION_LOCK = threading.RLock()
 SCAN_LOCK = threading.RLock()
 SCAN_STOP = threading.Event()
+CREDENTIALS_CHANGED = threading.Event()
 SCAN_STATE = {"running": False, "start": 0, "end": 0, "current": 0, "checked": 0, "found": [], "error": None, "started_at": None, "finished_at": None}
 SESSION_OPENER = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 SESSION_HEADERS = {
@@ -196,7 +197,24 @@ td.logo .logo-tools .logo-upload{
 <section class="session-card" aria-label="Состояние сессии IDC"><div class="session-top"><span class="session-pill"><span class="session-dot"></span><span id="sessionState">Подключение…</span></span><span class="session-title">Состояние IDC</span></div>
 <div class="session-grid"><div class="session-item"><span class="session-label">Домен потока</span><span class="session-value" id="sessionDomain">—</span></div><div class="session-item"><span class="session-label">Токен</span><span class="session-value" id="sessionToken">Проверяется…</span></div><div class="session-item"><span class="session-label">Последняя проверка</span><span class="session-value" id="sessionCheck">—</span></div><div class="session-item"><span class="session-label">Каналов в источнике</span><span class="session-value" id="sessionChannels">—</span></div></div>
 <div class="session-paths"><div class="session-item"><span class="session-label">Исходный плейлист</span><span class="session-value" id="sessionSource">—</span></div><div class="session-item"><span class="session-label">Выходной плейлист</span><span class="session-value" id="sessionOutput">—</span></div></div></section></div></header>
-<main><div class="toolbar"><input id="search" placeholder="Поиск по названию, группе, tvg-id…"><label class="sort-toggle"><input type="checkbox" id="sortNumber" checked> По номеру</label><label class="sort-toggle"><input type="checkbox" id="sortName"> По названию</label><button id="reload">Перечитать исходный файл</button><button id="add">Добавить канал</button><button class="primary" id="save">Применить изменения</button></div>
+<main>
+<section id="accountPanel" style="margin:0 0 18px;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--panel)">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+<h2 style="font-size:18px;margin:0">Настройки доступа IDC</h2>
+<button type="button" id="accountToggle" aria-expanded="false">Открыть настройки</button>
+</div>
+<div id="accountSettings" hidden style="margin-top:14px">
+<p class="muted" id="accountHint">Укажите данные абонента IDC. Пароль хранится в настройках аддона и не отображается повторно.</p>
+<div class="toolbar">
+<label style="flex:1;min-width:180px">Сервер IDC<input id="idcHost" autocomplete="url" placeholder="iptvn.idc.md"></label>
+<label style="flex:1;min-width:180px">Логин IDC<input id="idcLogin" autocomplete="username" placeholder="Логин IDC"></label>
+<label style="flex:1;min-width:180px">Пароль IDC<input id="idcPassword" type="password" autocomplete="new-password" placeholder="Оставьте пустым, чтобы не менять"></label>
+<label class="sort-toggle"><input type="checkbox" id="showIdcPassword"> Показать пароль</label>
+</div>
+<div class="toolbar"><button type="button" class="primary" id="saveIdcSettings">Сохранить данные IDC</button><span class="muted" id="accountStatus"></span></div>
+</div>
+</section>
+<div class="toolbar"><input id="search" placeholder="Поиск по названию, группе, tvg-id…"><label class="sort-toggle"><input type="checkbox" id="sortNumber" checked> По номеру</label><label class="sort-toggle"><input type="checkbox" id="sortName"> По названию</label><button id="reload">Перечитать исходный файл</button><button id="add">Добавить канал</button><button class="primary" id="save">Применить изменения</button></div>
 <div id="status">Загрузка каналов…</div><div class="tablewrap"><table><thead><tr><th>№</th><th>Логотип / ссылка / файл</th><th>Название</th><th>Группа</th><th>tvg-id</th><th>URL потока</th><th>Скрыть</th><th>Удалить</th><th>Порядок</th></tr></thead><tbody id="rows"></tbody></table></div>
 <p class="muted">«Применить» сохраняет изменения в исходный файл. Перед записью создаётся резервная копия .bak.</p>
 <section style="margin:18px 0;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--panel)">
@@ -214,6 +232,7 @@ const api=(path,opts={})=>fetch(base+'api/'+path,opts);
 
 const I18N={
 "Управление эфиром · редактор M3U · сессия IDC":"Broadcast control · M3U editor · IDC session",
+"Настройки доступа IDC":"IDC access settings","Открыть настройки":"Open settings","Скрыть настройки":"Hide settings","Укажите данные абонента IDC. Пароль хранится в настройках аддона и не отображается повторно.":"Enter your IDC subscriber credentials. The password is stored in add-on settings and is not shown again.","Сервер IDC":"IDC server","Логин IDC":"IDC login","Пароль IDC":"IDC password","Логин":"Login","Показать пароль":"Show password","Сохранить данные IDC":"Save IDC credentials","Оставьте пустым, чтобы не менять":"Leave blank to keep the current password","Данные IDC сохранены. Обновляю сессию…":"IDC credentials saved. Refreshing session…","Сначала укажите логин и пароль IDC.":"Enter your IDC login and password first.",
 "Состояние сессии IDC":"IDC session status","Подключение…":"Connecting…","Состояние IDC":"IDC status","Домен потока":"Stream domain","Токен":"Token","Проверяется…":"Checking…","Последняя проверка":"Last check","Каналов в источнике":"Channels in source","Исходный плейлист":"Source playlist","Выходной плейлист":"Output playlist",
 "Поиск по названию, группе, tvg-id…":"Search by name, group, tvg-id…","По номеру":"By number","По названию":"By name","Перечитать исходный файл":"Reload source file","Добавить канал":"Add channel","Применить изменения":"Apply changes","Загрузка каналов…":"Loading channels…","№":"No.","Логотип / ссылка / файл":"Logo / URL / file","Название":"Name","Группа":"Group","URL потока":"Stream URL","Скрыть":"Hide","Удалить":"Delete","Порядок":"Order","«Применить» сохраняет изменения в исходный файл. Перед записью создаётся резервная копия .bak.":"“Apply” saves changes to the source file. A .bak backup is created before writing.",
 "Фоновое сканирование IDC":"IDC background scanner","С номера":"From","По номер":"To","Пауза, мс":"Delay, ms","Начать сканирование":"Start scan","Остановить":"Stop","Сканирование не запущено":"Scan not started","Найденные каналы":"Found channels","Сохранить названия":"Save names","Добавить выбранные в список":"Add selected to list","Названия можно исправить в таблице и сохранить для следующих сканирований.":"You can edit channel names in the table and save them for future scans.","Выбрать":"Select","Номер IDC":"IDC number","Проверенный URL":"Verified URL","Найденные каналы сначала добавляются в таблицу редактора. Чтобы записать их в исходный M3U и обновить выходной плейлист, нажмите «Применить изменения».":"Found channels are first added to the editor table. To write them to the source M3U and update the output playlist, click “Apply changes”.",
@@ -279,6 +298,29 @@ function setLanguage(lang){
 }
 document.getElementById('langRu').onclick=()=>setLanguage('ru');
 document.getElementById('langEn').onclick=()=>setLanguage('en');
+document.getElementById('accountToggle').onclick=()=>{
+ const box=document.getElementById('accountSettings');box.hidden=!box.hidden;
+ const open=!box.hidden;document.getElementById('accountToggle').textContent=tr(open?'Скрыть настройки':'Открыть настройки');
+ document.getElementById('accountToggle').setAttribute('aria-expanded',String(open));
+};
+document.getElementById('showIdcPassword').onchange=e=>{document.getElementById('idcPassword').type=e.target.checked?'text':'password'};
+async function loadIdcSettings(){
+ try{const r=await api('settings');const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка');
+ document.getElementById('idcHost').value=d.host||'iptvn.idc.md';
+ document.getElementById('idcLogin').value=d.login||'';
+ document.getElementById('idcPassword').value='';
+ document.getElementById('idcPassword').placeholder=d.password_set?'•••••••• (сохранён)':'Введите пароль IDC';
+ }catch(e){document.getElementById('accountStatus').textContent=tr('Ошибка: ')+e.message}
+}
+document.getElementById('saveIdcSettings').onclick=async()=>{
+ const host=document.getElementById('idcHost').value.trim(),login=document.getElementById('idcLogin').value.trim(),password=document.getElementById('idcPassword').value;
+ if(!login||(!password&&!document.getElementById('idcPassword').placeholder.includes('сохранён'))){document.getElementById('accountStatus').textContent=tr('Сначала укажите логин и пароль IDC.');return}
+ const statusEl=document.getElementById('accountStatus');statusEl.textContent=tr('Сохраняю…');
+ try{const r=await api('settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({host,login,password})});const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка сохранения');
+ document.getElementById('idcPassword').value='';document.getElementById('idcPassword').placeholder='•••••••• (сохранён)';
+ statusEl.textContent=tr('Данные IDC сохранены. Обновляю сессию…');await load();
+ }catch(e){statusEl.textContent=tr('Ошибка сохранения: ')+e.message}
+};
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function status(s){document.getElementById('status').textContent=tr(s)}
@@ -389,7 +431,7 @@ document.getElementById('scanAddBtn').onclick=()=>{
  ids.forEach(cid=>{const c=selected.find(x=>x.cid===cid);if(!c)return;const exists=channels.some(x=>x.url===c.url||x.tvg_id===String(cid));if(exists)return;channels.push({id:'new-scan-'+cid+'-'+(++newCounter),title:(scanNameDraft[cid]||document.querySelector('.scanTitle[data-cid="'+cid+'"]')?.value||c.title).trim(),description:'Найдено сканированием IDC',group:'Общие',logo:c.logo,tvg_id:String(cid),url:c.url,hidden:false,deleted:false,is_new:true});count++});
  render();status('Добавлено из сканирования: '+count+'. Для записи в исходный M3U нажмите «Применить изменения».');
 };
-setInterval(refreshScan,1200);refreshScan();load();translatePage();
+setInterval(refreshScan,1200);refreshScan();loadIdcSettings();load();translatePage();
 </script></body></html>"""
 
 def read_options() -> dict:
@@ -656,7 +698,8 @@ def session_worker():
             delay = max(30, min(3600, int(opts.get("interval", 60))))
         except (TypeError, ValueError):
             delay = 60
-        time.sleep(delay)
+        CREDENTIALS_CHANGED.wait(delay)
+        CREDENTIALS_CHANGED.clear()
 
 def scan_worker(start: int, end: int, delay: float) -> None:
     try:
@@ -879,6 +922,13 @@ class Handler(BaseHTTPRequestHandler):
                 snapshot = dict(SCAN_STATE)
                 snapshot["found"] = list(SCAN_STATE["found"])
             return self.send_json(200, snapshot)
+        if path.endswith("/api/settings") or path == "/api/settings":
+            opts = read_options()
+            return self.send_json(200, {
+                "host": str(opts.get("host") or "iptvn.idc.md"),
+                "login": str(opts.get("login") or ""),
+                "password_set": bool(opts.get("password")),
+            })
         if path.endswith("/api/health") or path == "/api/health":
             return self.send_json(200, {"ok": True})
         if path.endswith("/playlist.m3u"):
@@ -909,6 +959,36 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized():
             return
         path = urlparse(self.path).path.rstrip("/")
+        if path.endswith("/api/settings") or path == "/api/settings":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length < 2 or length > 16384:
+                    raise ValueError("Некорректный размер запроса")
+                payload = json.loads(self.rfile.read(length) or b"{}")
+                host = str(payload.get("host") or "iptvn.idc.md").strip()
+                host = host.removeprefix("https://").removeprefix("http://").strip("/")
+                login = str(payload.get("login") or "").strip()
+                password = str(payload.get("password") or "")
+                if not re.fullmatch(r"[A-Za-z0-9.-]{1,253}", host) or ".." in host:
+                    raise ValueError("Укажите корректный адрес сервера IDC")
+                if not login or len(login) > 256 or len(password) > 1024:
+                    raise ValueError("Проверьте логин и пароль IDC")
+                options = read_options()
+                options.update({"host": host, "login": login})
+                if password:
+                    options["password"] = password
+                OPTIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
+                tmp = OPTIONS_FILE.with_suffix(".tmp")
+                tmp.write_text(json.dumps(options, ensure_ascii=False, indent=2), encoding="utf-8")
+                os.chmod(tmp, 0o600)
+                tmp.replace(OPTIONS_FILE)
+                with SESSION_LOCK:
+                    SESSION["ss"] = None
+                    SESSION["status"] = "Ожидание авторизации"
+                CREDENTIALS_CHANGED.set()
+                return self.send_json(200, {"ok": True, "password_set": bool(options.get("password"))})
+            except Exception as err:
+                return self.send_json(400, {"error": str(err)})
         if path.endswith("/api/channel-logo/upload") or path == "/api/channel-logo/upload":
             try:
                 length = int(self.headers.get("Content-Length", "0"))
