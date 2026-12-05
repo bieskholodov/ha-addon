@@ -122,7 +122,7 @@ async function refreshScan(){
   document.getElementById('scanProgress').style.width=pct+'%';
   document.getElementById('scanStartBtn').disabled=d.running;document.getElementById('scanStopBtn').disabled=!d.running;
   const body=document.getElementById('scanRows');body.innerHTML='';
-  d.found.forEach(c=>{const tr=document.createElement('tr');tr.innerHTML='<td class="check"><input type="checkbox" class="scanPick" data-cid="'+c.cid+'" checked></td><td>'+c.cid+'</td><td><img loading="lazy" src="'+esc(c.logo)+'" alt="Логотип '+c.cid+'" style="width:48px;height:32px;object-fit:contain" onerror="this.style.visibility=\'hidden\'"></td><td>'+esc(c.title)+'</td><td style="max-width:380px;overflow-wrap:anywhere">'+esc(c.url)+'</td>';body.appendChild(tr)});
+  d.found.forEach(c=>{const tr=document.createElement('tr');tr.innerHTML='<td class="check"><input type="checkbox" class="scanPick" data-cid="'+c.cid+'" checked></td><td>'+c.cid+'</td><td><img loading="lazy" src="'+esc(c.logo)+'" alt="Логотип '+c.cid+'" style="width:48px;height:32px;object-fit:contain" onerror="this.style.visibility=\'hidden\'"></td><td><input class="scanTitle" data-cid="'+c.cid+'" value="'+esc(scanNameDraft[c.cid]??c.title)+'" style="min-width:170px"></td><td style="max-width:380px;overflow-wrap:anywhere">'+esc(c.url)+'</td>';body.appendChild(tr)});
   document.getElementById('scanAddBtn').disabled=!d.found.length;
  }catch(e){document.getElementById('scanStatus').textContent='Ошибка: '+e.message}
 }
