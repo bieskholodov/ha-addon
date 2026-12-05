@@ -110,6 +110,39 @@ main>section h2:before{content:"◉";display:grid;place-items:center;width:30px;
 .muted{color:#91a8b0}
 @media(max-width:650px){header{padding:16px 12px}.brand-logo{width:54px;height:54px;border-radius:14px}.brand-copy h1{font-size:20px}.brand-row{gap:12px;margin-bottom:15px}main{padding:12px}}
 .logo-tools{display:flex;flex-direction:column;align-items:stretch;gap:7px;margin-top:7px;width:100%;min-width:0;box-sizing:border-box}.logo-tools .logo-url{display:block;width:100%;min-width:0;max-width:none;box-sizing:border-box;font-size:12px;padding:8px 9px}.logo-upload{display:flex;width:100%;min-height:34px;box-sizing:border-box;align-items:center;justify-content:center;gap:6px;padding:7px 9px;border:1px solid #31515a;border-radius:8px;background:#1a303a;color:#d9f4f3;font-size:12px;cursor:pointer}.logo-upload input{display:none}.logo-delete{display:block;width:100%;box-sizing:border-box;font-size:12px;padding:7px 9px;background:#40252b;border-color:#74404a}.logo-empty{display:grid;width:64px;height:64px;box-sizing:border-box;place-items:center;color:#9bb0b8;background:#111d26;border:1px dashed #49616b;border-radius:0;font-size:11px}td.logo{width:190px;min-width:190px;max-width:190px;box-sizing:border-box;padding:9px}td.logo img{display:block;width:64px;height:64px;box-sizing:border-box;object-fit:contain;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}td.logo .logo-tools{width:160px;max-width:100%}
+
+/* Адаптивная таблица редактора: колонки делят доступную ширину */
+.tablewrap{width:100%;max-width:100%;overflow-x:auto}
+#rows-table, .tablewrap>table{width:100%;min-width:100%;table-layout:fixed}
+.tablewrap>table:not([style*="min-width:600px"]){min-width:100%}
+.tablewrap>table:not([style*="min-width:600px"]) th:nth-child(1),
+.tablewrap>table:not([style*="min-width:600px"]) td:nth-child(1){width:4%}
+.tablewrap>table:not([style*="min-width:600px"]) th:nth-child(2),
+.tablewrap>table:not([style*="min-width:600px"]) td:nth-child(2){width:15%}
+.tablewrap>table:not([style*="min-width:600px"]) th:nth-child(3),
+.tablewrap>table:not([style*="min-width:600px"]) td:nth-child(3){width:13%}
+.tablewrap>table:not([style*="min-width:600px"]) th:nth-child(4),
+.tablewrap>table:not([style*="min-width:600px"]) td:nth-child(4){width:14%}
+.tablewrap>table:not([style*="min-width:600px"]) th:nth-child(5),
+.tablewrap>table:not([style*="min-width:600px"]) td:nth-child(5){width:9%}
+.tablewrap>table:not([style*="min-width:600px"]) th:nth-child(6),
+.tablewrap>table:not([style*="min-width:600px"]) td:nth-child(6){width:19%}
+.tablewrap>table:not([style*="min-width:600px"]) th:nth-child(7),
+.tablewrap>table:not([style*="min-width:600px"]) td:nth-child(7){width:7%}
+.tablewrap>table:not([style*="min-width:600px"]) th:nth-child(8),
+.tablewrap>table:not([style*="min-width:600px"]) td:nth-child(8){width:7%}
+.tablewrap>table:not([style*="min-width:600px"]) th:nth-child(9),
+.tablewrap>table:not([style*="min-width:600px"]) td:nth-child(9){width:12%}
+.tablewrap>table:not([style*="min-width:600px"]) th,
+.tablewrap>table:not([style*="min-width:600px"]) td{padding:7px 6px}
+.tablewrap>table:not([style*="min-width:600px"]) td.logo{min-width:0;max-width:none;padding:7px}
+.tablewrap>table:not([style*="min-width:600px"]) td.logo .logo-tools{width:100%;max-width:100%}
+.tablewrap>table:not([style*="min-width:600px"]) td input{font-size:12px;padding:8px 7px}
+.tablewrap>table:not([style*="min-width:600px"]) td.actions button{padding:5px 6px}
+@media(max-width:850px){
+ .tablewrap>table:not([style*="min-width:600px"]){min-width:980px}
+}
+
 </style></head><body>
 <header><div class="head-inner"><div class="brand-row"><img class="brand-logo" src="./logo.png?v=0.1.18" alt="IDC"><div class="brand-copy"><h1><span>IDC</span> IPTV STUDIO</h1><div class="head-sub">Управление эфиром · редактор M3U · сессия IDC</div></div></div>
 <section class="session-card" aria-label="Состояние сессии IDC"><div class="session-top"><span class="session-pill"><span class="session-dot"></span><span id="sessionState">Подключение…</span></span><span class="session-title">Состояние IDC</span></div>
