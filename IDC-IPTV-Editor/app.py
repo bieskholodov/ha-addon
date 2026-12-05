@@ -25,6 +25,8 @@ OPTIONS_FILE = DATA_DIR / "options.json"
 EDITS_FILE = DATA_DIR / "channel_edits.json"
 NAMES_FILE = DATA_DIR / "channel_names.json"
 CATALOG_FILE = DATA_DIR / "idc_channel_catalog.json"
+CUSTOM_LOGOS_FILE = DATA_DIR / "custom_channel_logos.json"
+CUSTOM_LOGOS_DIR = WWW_DIR / "idc_logos"
 HA_CONFIG_DIR = Path("/homeassistant")
 WWW_DIR = HA_CONFIG_DIR / "www"
 PORT = int(os.environ.get("PORT", "8099"))
@@ -306,6 +308,58 @@ def write_channel_names(names):
     return write_name_file(NAMES_FILE, manual)
 
 
+def read_custom_logos() -> dict:
+    try:
+        data = json.loads(CUSTOM_LOGOS_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def write_custom_logos(data: dict) -> None:
+    CUSTOM_LOGOS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = CUSTOM_LOGOS_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(CUSTOM_LOGOS_FILE)
+
+
+def logo_file_key(channel_id: str) -> str:
+    return hashlib.sha256(channel_id.encode("utf-8")).hexdigest()
+
+
+def custom_logo_url(request, filename: str) -> str:
+    host = request.headers.get("Host", "")
+    if not re.fullmatch(r"[A-Za-z0-9.:-]{1,255}", host):
+        raise ValueError("Не удалось определить адрес Home Assistant для ссылки логотипа")
+    proto = request.headers.get("X-Forwarded-Proto", "https").split(",")[0].strip().lower()
+    if proto not in ("http", "https"):
+        proto = "https"
+    return f"{proto}://{host}/local/idc_logos/{filename}"
+
+
+def image_payload(data_url: str) -> tuple[bytes, str]:
+    match = re.fullmatch(r"data:image/(png|jpeg|webp|gif);base64,([A-Za-z0-9+/=]+)", data_url or "")
+    if not match:
+        raise ValueError("Поддерживаются только PNG, JPG, WEBP и GIF")
+    import base64
+    try:
+        raw = base64.b64decode(match.group(2), validate=True)
+    except Exception:
+        raise ValueError("Некорректные данные изображения")
+    if not raw or len(raw) > 2 * 1024 * 1024:
+        raise ValueError("Размер логотипа должен быть не больше 2 МБ")
+    mime, ext = match.group(1), {"jpeg": "jpg"}.get(match.group(1), match.group(1))
+    signatures = {
+        "png": raw.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),
+        "jpeg": raw.startswith(b"\\xff\\xd8\\xff"),
+        "gif": raw.startswith((b"GIF87a", b"GIF89a")),
+        "webp": len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP",
+    }
+    if not signatures[mime]:
+        raise ValueError("Содержимое файла не соответствует формату изображения")
+    return raw, ext
+
+
 def fetch_idc_channel_names(host: str) -> int:
     """Load IDC's channel_list catalogue (groups[].channels[].id/name)."""
     status, _, body = http_text(f"https://{host}/api/json/channel_list", timeout=15)
@@ -539,11 +593,15 @@ def load_channels() -> tuple[list[str], list[dict], Path, Path]:
     source, output = paths()
     header, entries = parse_playlist(source)
     edits = read_edits()
+    custom_logos = read_custom_logos()
     for channel in entries:
         saved = edits.get(channel["id"], {})
         for key in ("title", "description", "group", "logo", "tvg_id", "hidden", "deleted"):
             if key in saved:
                 channel[key] = saved[key]
+        custom = custom_logos.get(channel["id"])
+        if isinstance(custom, dict):
+            channel["logo"] = custom.get("original_logo", "") if custom.get("deleted") else custom.get("url", channel["logo"])
     saved_order = edits.get("__order__", [])
     if isinstance(saved_order, list):
         rank = {cid: n for n, cid in enumerate(saved_order)}
@@ -652,6 +710,52 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path.rstrip("/")
+        if path.endswith("/api/channel-logo/upload") or path == "/api/channel-logo/upload":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length < 2 or length > 3_000_000:
+                    raise ValueError("Размер запроса превышает допустимый лимит")
+                payload = json.loads(self.rfile.read(length) or b"{}")
+                channel_id = str(payload.get("id") or "")
+                if not channel_id or len(channel_id) > 256:
+                    raise ValueError("Не указан корректный канал")
+                raw, ext = image_payload(payload.get("data_url", ""))
+                _, channels, _, _ = load_channels()
+                channel = next((c for c in channels if c["id"] == channel_id), None)
+                if channel is None:
+                    raise ValueError("Канал не найден. Сначала обновите список.")
+                key = logo_file_key(channel_id)
+                filename = key + "." + ext
+                CUSTOM_LOGOS_DIR.mkdir(parents=True, exist_ok=True)
+                target = CUSTOM_LOGOS_DIR / filename
+                tmp = target.with_suffix(target.suffix + ".tmp")
+                tmp.write_bytes(raw)
+                tmp.replace(target)
+                logos = read_custom_logos()
+                previous = logos.get(channel_id, {})
+                original = previous.get("original_logo", channel.get("logo", "")) if isinstance(previous, dict) else channel.get("logo", "")
+                logos[channel_id] = {"url": custom_logo_url(self, filename), "filename": filename, "original_logo": original, "deleted": False}
+                write_custom_logos(logos)
+                return self.send_json(200, {"ok": True, "logo": logos[channel_id]["url"]})
+            except Exception as err:
+                return self.send_json(400, {"error": str(err)})
+        if path.endswith("/api/channel-logo/delete") or path == "/api/channel-logo/delete":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                payload = json.loads(self.rfile.read(length) or b"{}")
+                channel_id = str(payload.get("id") or "")
+                logos = read_custom_logos()
+                item = logos.get(channel_id)
+                if not isinstance(item, dict):
+                    return self.send_json(200, {"ok": True})
+                filename = str(item.get("filename", ""))
+                if re.fullmatch(r"[a-f0-9]{64}\\.(?:png|jpg|webp|gif)", filename):
+                    (CUSTOM_LOGOS_DIR / filename).unlink(missing_ok=True)
+                item["deleted"] = True
+                write_custom_logos(logos)
+                return self.send_json(200, {"ok": True})
+            except Exception as err:
+                return self.send_json(400, {"error": str(err)})
         if path.endswith("/api/scan/start") or path == "/api/scan/start":
             try:
                 length = int(self.headers.get("Content-Length", "0"))
@@ -748,6 +852,11 @@ class Handler(BaseHTTPRequestHandler):
             tmp.replace(source)
             EDITS_FILE.parent.mkdir(parents=True, exist_ok=True)
             EDITS_FILE.write_text(json.dumps(new_edits, ensure_ascii=False, indent=2), encoding="utf-8")
+            logo_overrides = read_custom_logos()
+            for logo_id, logo_data in list(logo_overrides.items()):
+                if isinstance(logo_data, dict) and logo_data.get("deleted"):
+                    logo_overrides.pop(logo_id, None)
+            write_custom_logos(logo_overrides)
             fresh_header, fresh_channels = parse_playlist(source)
             for channel in fresh_channels:
                 channel["hidden"] = bool(new_edits.get(channel["id"], {}).get("hidden", False))
