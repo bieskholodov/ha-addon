@@ -241,6 +241,7 @@ const I18N={
 };
 let currentLanguage=localStorage.getItem('idc-iptv-language')||'ru';
 const textNodeOriginals=new WeakMap();
+const attributeOriginals=new WeakMap();
 function tr(value){
  let out=String(value??'');
  if(currentLanguage==='en'){
@@ -259,9 +260,10 @@ function translatePage(){
  document.querySelectorAll('[placeholder],[aria-label],[title]').forEach(el=>{
   for(const attr of ['placeholder','aria-label','title']){
    if(!el.hasAttribute(attr))continue;
-   const key='__idc_'+attr;
-   if(!el.dataset[key])el.dataset[key]=el.getAttribute(attr);
-   el.setAttribute(attr,tr(el.dataset[key]));
+   let originals=attributeOriginals.get(el);
+   if(!originals){originals={};attributeOriginals.set(el,originals);}
+   if(!(attr in originals))originals[attr]=el.getAttribute(attr);
+   el.setAttribute(attr,tr(originals[attr]));
   }
  });
  document.getElementById('langRu')?.classList.toggle('active',currentLanguage==='ru');
