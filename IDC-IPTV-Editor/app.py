@@ -198,6 +198,16 @@ td.logo .logo-tools .logo-upload{
 .language-switch button.active{background:linear-gradient(135deg,#10a99e,#167e91);border-color:#24cbbb;color:#fff}
 .brand-row{flex-wrap:wrap}
 @media(max-width:560px){.language-switch{margin-left:0}}
+
+/* Встроенный просмотр каналов */
+.preview-panel{margin:0 0 16px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.preview-layout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(220px,1fr);gap:14px;align-items:start}
+.preview-video-wrap{background:#05070a;border-radius:8px;overflow:hidden;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center}
+#previewVideo{display:block;width:100%;height:100%;max-height:58vh;background:#05070a;object-fit:contain}
+.preview-placeholder{color:#aab4c2;text-align:center;padding:18px}.preview-info{min-width:0}.preview-title{font-size:18px;font-weight:700;margin:0 0 8px;overflow-wrap:anywhere}
+.preview-url{font-size:12px;color:var(--muted);overflow-wrap:anywhere;max-height:72px;overflow:auto}.preview-controls{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.preview-controls button{min-width:76px}.preview-error{color:#ff9b9b;font-size:13px;min-height:36px}.preview-btn{white-space:nowrap}.actions .preview-btn{font-size:12px;padding:5px 7px}
+@media(max-width:720px){.preview-layout{grid-template-columns:1fr}#previewVideo{max-height:42vh}}
 </style></head><body>
 <header><div class="head-inner"><div class="brand-row"><img class="brand-logo" src="./logo.png?v=0.1.18" alt="IDC"><div class="brand-copy"><h1><span>IDC</span> IPTV STUDIO</h1><div class="head-sub">Управление эфиром · редактор M3U · сессия IDC</div></div><div class="language-switch" aria-label="Language"><button type="button" id="langRu" class="active">RU</button><button type="button" id="langEn">EN</button></div></div>
 <section class="session-card" aria-label="Состояние сессии IDC"><div class="session-top"><span class="session-pill"><span class="session-dot"></span><span id="sessionState">Подключение…</span></span><span class="session-title">Состояние IDC</span></div>
@@ -220,6 +230,10 @@ td.logo .logo-tools .logo-upload{
 <div class="toolbar"><button type="button" class="primary" id="saveIdcSettings">Сохранить данные IDC</button><span class="muted" id="accountStatus"></span></div>
 </div>
 </section>
+<section class="preview-panel" aria-label="Просмотр каналов">
+<h2 style="font-size:18px;margin:0 0 12px">Просмотр канала</h2>
+<div class="preview-layout"><div class="preview-video-wrap"><video id="previewVideo" controls playsinline preload="none"></video><div class="preview-placeholder" id="previewPlaceholder">Выберите канал кнопкой «▶ Смотреть» в списке</div></div>
+<div class="preview-info"><div class="preview-title" id="previewTitle">Канал не выбран</div><div class="preview-url" id="previewUrl"></div><div class="preview-controls"><button type="button" id="previewPrev">← Предыдущий</button><button type="button" id="previewNext">Следующий →</button></div><div class="preview-controls"><button type="button" id="previewDelete" style="background:#48252b;border-color:#87404a" disabled>Удалить канал</button><button type="button" id="previewStop">Остановить</button></div><div class="preview-error" id="previewStatus" role="status">Выбери канал для проверки.</div><p class="muted" style="font-size:12px">Удаление отмечает канал в редакторе. Чтобы сохранить удаление в плейлисте, нажми «Применить изменения».</p></div></div></section>
 <div class="toolbar"><input id="search" placeholder="Поиск по названию, группе, tvg-id…"><button type="button" id="toggleChannelsBtn" aria-expanded="true">Свернуть список каналов</button><label class="sort-toggle"><input type="checkbox" id="sortNumber" checked> По номеру</label><label class="sort-toggle"><input type="checkbox" id="sortName"> По названию</label><button id="reload">Перечитать исходный файл</button><button id="add">Добавить канал</button><button class="primary" id="save">Применить изменения</button><button type="button" id="clearDatabaseBtn" style="background:#48252b;border-color:#87404a">Очистить базу данных</button></div>
 <div id="status">Загрузка каналов…</div><div id="channelTableWrap" class="tablewrap"><table><thead><tr><th>№</th><th>Логотип / ссылка / файл</th><th>Название</th><th>Группа</th><th>tvg-id</th><th>URL потока</th><th>Скрыть</th><th>Удалить</th><th>Порядок</th></tr></thead><tbody id="rows"></tbody></table></div>
 <p class="muted">«Применить» сохраняет изменения в исходный файл. Перед записью создаётся резервная копия .bak.</p>
@@ -411,7 +425,7 @@ function render(){
    '<td>'+field(c,'title','title')+'</td><td>'+field(c,'group','group')+'</td><td>'+field(c,'tvg_id')+'</td><td>'+field(c,'url','url')+'</td>'+
    '<td class="check"><input type="checkbox" data-id="'+c.id+'" data-key="hidden" '+(c.hidden?'checked':'')+' aria-label="Скрыть канал"></td>'+
    '<td class="check"><input type="checkbox" data-id="'+c.id+'" data-key="deleted" '+(c.deleted?'checked':'')+' aria-label="Удалить канал из выходного плейлиста"></td>'+
-   '<td class="actions"><button data-move="-1" data-id="'+c.id+'" title="Выше">↑</button><button data-move="1" data-id="'+c.id+'" title="Ниже">↓</button></td>';
+   '<td class="actions"><button type="button" class="preview-btn" data-preview="'+c.id+'" title="Просмотреть канал">▶ Смотреть</button><button data-move="-1" data-id="'+c.id+'" title="Выше">↑</button><button data-move="1" data-id="'+c.id+'" title="Ниже">↓</button></td>';
   tbody.appendChild(tr);
  });
  translatePage();
@@ -430,11 +444,21 @@ document.getElementById('rows').addEventListener('change',async e=>{
  const reader=new FileReader();reader.onload=async()=>{try{const r=await api('channel-logo/upload',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,data_url:reader.result})});const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка загрузки');const c=channels.find(x=>x.id===id);if(c){c.logo=d.logo;c.custom_logo=true;}render();status('Собственный логотип загружен. Нажмите «Применить изменения», чтобы записать его в M3U.')}catch(err){status('Ошибка загрузки логотипа: '+err.message)} };reader.readAsDataURL(file);
 });
 document.getElementById('rows').addEventListener('click',async e=>{
+ const preview=e.target.closest('[data-preview]');if(preview){collect();const c=channels.find(x=>x.id===preview.dataset.preview);if(c)playChannel(c);return;}
  const del=e.target.closest('[data-logo-delete]');if(del){const id=del.dataset.logoDelete;try{const r=await api('channel-logo/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка удаления');const c=channels.find(x=>x.id===id);if(c){c.logo=d.logo||'';c.custom_logo=false;}render();status('Загруженный логотип удалён. Нажмите «Применить изменения», чтобы сохранить исходный логотип в M3U.')}catch(err){status('Ошибка удаления логотипа: '+err.message)}return;}
  const b=e.target.closest('[data-move]');if(!b)return;collect();
  const i=channels.findIndex(x=>x.id===b.dataset.id),j=i+Number(b.dataset.move);
  if(i<0||j<0||j>=channels.length)return;[channels[i],channels[j]]=[channels[j],channels[i]];render();
 });
+let previewId=null, previewHls=null;
+const previewVideo=document.getElementById('previewVideo');
+function stopPreview(){if(previewHls){previewHls.destroy();previewHls=null;}previewVideo.pause();previewVideo.removeAttribute('src');previewVideo.load();previewId=null;document.getElementById('previewTitle').textContent='Канал не выбран';document.getElementById('previewUrl').textContent='';document.getElementById('previewPlaceholder').style.display='block';document.getElementById('previewDelete').disabled=true;document.getElementById('previewStatus').textContent='Просмотр остановлен.';}
+function currentPreview(){return channels.find(c=>c.id===previewId)||null;}
+function playChannel(c){if(!c||!c.url){document.getElementById('previewStatus').textContent='У канала отсутствует URL потока.';return;}if(previewHls){previewHls.destroy();previewHls=null;}previewVideo.pause();previewVideo.removeAttribute('src');previewVideo.load();previewId=c.id;document.getElementById('previewTitle').textContent=c.title||'Без названия';document.getElementById('previewUrl').textContent=c.url;document.getElementById('previewPlaceholder').style.display='none';document.getElementById('previewDelete').disabled=false;document.getElementById('previewStatus').textContent='Подключение к потоку…';const url=c.url.trim();const start=()=>{const p=previewVideo.play();if(p&&p.catch)p.catch(()=>{document.getElementById('previewStatus').textContent='Поток загружен. Нажми ▶ в плеере, если автовоспроизведение заблокировано.';});};if(previewVideo.canPlayType('application/vnd.apple.mpegurl')){previewVideo.src=url;previewVideo.onloadedmetadata=()=>{document.getElementById('previewStatus').textContent='Видео воспроизводится.';};previewVideo.onerror=()=>{document.getElementById('previewStatus').textContent='Не удалось воспроизвести поток: формат или доступ могут быть ограничены.';};start();return;}if(/\.m3u8(?:$|[?#])/i.test(url)||/m3u8/i.test(url)){if(window.Hls&&window.Hls.isSupported()){previewHls=new Hls({enableWorker:true,lowLatencyMode:false});previewHls.loadSource(url);previewHls.attachMedia(previewVideo);previewHls.on(Hls.Events.MANIFEST_PARSED,()=>{document.getElementById('previewStatus').textContent='Поток найден, запускаю видео…';start();});previewHls.on(Hls.Events.ERROR,(_event,data)=>{if(data.fatal)document.getElementById('previewStatus').textContent='Ошибка потока: '+(data.details||data.type||'не удалось воспроизвести')+'. Проверь доступность URL и CORS.';});return;}}previewVideo.src=url;previewVideo.onerror=()=>{document.getElementById('previewStatus').textContent='Браузер не поддерживает формат потока или сервер не разрешает прямое воспроизведение (CORS/авторизация).';};previewVideo.onloadedmetadata=()=>{document.getElementById('previewStatus').textContent='Видео воспроизводится.';};start();}
+function previewStep(direction){const list=channels.filter(c=>!c.deleted&&c.url);if(!list.length){document.getElementById('previewStatus').textContent='Нет каналов для просмотра.';return;}let i=list.findIndex(c=>c.id===previewId);i=i<0?(direction>0?0:list.length-1):(i+direction+list.length)%list.length;playChannel(list[i]);}
+document.getElementById('previewPrev').addEventListener('click',()=>previewStep(-1));document.getElementById('previewNext').addEventListener('click',()=>previewStep(1));document.getElementById('previewStop').addEventListener('click',stopPreview);
+document.getElementById('previewDelete').addEventListener('click',()=>{const c=currentPreview();if(!c)return;c.deleted=true;const oldId=c.id;document.querySelectorAll('[data-id="'+oldId+'"][data-key="deleted"]').forEach(el=>el.checked=true);render();document.getElementById('previewStatus').textContent='Канал отмечен для удаления. Перехожу к следующему…';previewStep(1);});previewVideo.addEventListener('playing',()=>{document.getElementById('previewStatus').textContent='Видео воспроизводится.';});
+const hlsScript=document.createElement('script');hlsScript.src='https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';hlsScript.async=true;hlsScript.onerror=()=>{document.getElementById('previewStatus').textContent='Библиотека HLS не загрузилась; доступны только форматы браузера.';};document.head.appendChild(hlsScript);
 function channelNumber(c){
  const id=String(c.tvg_id||'').trim();
  if(/^\d+$/.test(id))return Number(id);
