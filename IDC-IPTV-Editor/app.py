@@ -545,7 +545,7 @@ document.getElementById('deadDeleteBtn').onclick=async()=>{
  try{const r=await api('dead-scan/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids})});const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка удаления');document.getElementById('deadStatus').textContent='Удалено каналов: '+d.deleted+' · резервная копия: '+d.backup;await load();await refreshDeadScan()}catch(e){document.getElementById('deadStatus').textContent='Ошибка удаления: '+e.message}
 };
 let manualDomainMatches=[];
-function manualHost(url){try{return new URL(url,location.href).hostname.toLowerCase().replace(/\\.$/,'')}catch(e){return ''}}
+function manualHost(url){try{return new URL(url,location.href).hostname.toLowerCase().replace(/\.$/,'')}catch(e){return ''}}
 function renderManualDomainMatches(){
  const body=document.getElementById('manualDomainRows');body.innerHTML='';
  manualDomainMatches.forEach(c=>{const tr=document.createElement('tr');tr.innerHTML='<td class="check"><input type="checkbox" class="manualDomainPick" data-id="'+esc(c.id)+'"></td><td>'+esc(c.title||'Без названия')+'</td><td>'+esc(c.group||'')+'</td><td>'+esc(manualHost(c.url))+'</td><td style="max-width:420px;overflow-wrap:anywhere">'+esc(c.url||'')+'</td>';body.appendChild(tr)});
@@ -554,7 +554,7 @@ function renderManualDomainMatches(){
  document.getElementById('manualDomainDeleteBtn').disabled=!manualDomainMatches.length;
 }
 async function filterManualDomain(){
- const domain=document.getElementById('manualDomainFilter').value.trim().toLowerCase().replace(/^https?:\\/\\//,'').replace(/\\/$/,'').split('/')[0];
+ const domain=document.getElementById('manualDomainFilter').value.trim().toLowerCase().replace(/^https?:\/\//,'').replace(/\/$/,'').split('/')[0];
  if(!domain){manualDomainMatches=[];renderManualDomainMatches();document.getElementById('manualDomainCount').textContent='Введите домен для поиска';return}
  try{const r=await api('channels');const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка загрузки');manualDomainMatches=(d.channels||[]).filter(c=>{const host=manualHost(c.url);return host===domain||host.endsWith('.'+domain)});renderManualDomainMatches()}
  catch(e){document.getElementById('manualDomainCount').textContent='Ошибка: '+e.message}
