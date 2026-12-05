@@ -248,9 +248,8 @@ function translatePage(){
  document.documentElement.lang=currentLanguage;
 }
 function setLanguage(lang){
- currentLanguage=lang==='en'?'en':'ru';
- localStorage.setItem('idc-iptv-language',currentLanguage);
- translatePage();
+ localStorage.setItem('idc-iptv-language',lang==='en'?'en':'ru');
+ location.reload();
 }
 document.getElementById('langRu').onclick=()=>setLanguage('ru');
 document.getElementById('langEn').onclick=()=>setLanguage('en');
