@@ -822,10 +822,14 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_GET(self):
-        if not self.authorized():
-            return
         path = urlparse(self.path).path.rstrip("/")
-        logo_match = re.search(r"/idc_logos/([a-f0-9]{64}\.(?:png|jpg|webp|gif))$", path)
+        # IPTV clients cannot reliably send HTTP Basic Auth. Keep the editor/API
+        # protected, but allow read-only playlist and its custom logos publicly.
+        public_playlist = path.endswith("/playlist.m3u")
+        public_logo = re.search(r"/idc_logos/([a-f0-9]{64}\.(?:png|jpg|webp|gif))$", path)
+        if not (public_playlist or public_logo) and not self.authorized():
+            return
+        logo_match = public_logo
         if logo_match:
             target = CUSTOM_LOGOS_DIR / logo_match.group(1)
             try:
