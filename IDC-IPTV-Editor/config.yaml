@@ -1,5 +1,5 @@
 name: "IDC IPTV Editor"
-version: "0.1.20"
+version: "0.1.21"
 slug: "idc_iptv_editor"
 description: "Редактор исходного M3U с применением изменений и автоматическим обновлением сессии IDC"
 url: "https://github.com/bieskholodov/ha-addon/"
