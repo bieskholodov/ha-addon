@@ -243,9 +243,12 @@ td.logo .logo-tools .logo-upload{
 <label>Автоскан, часов (0 = выключен)<input id="deadInterval" type="number" min="0" max="720" value="0" style="width:130px"></label>
 <label class="sort-toggle"><input type="checkbox" id="deadAutoDeleteEnabled"> Включить автоудаление после повторных сканирований</label>
 <label>Удалять после<select id="deadAutoDeleteAfter" style="width:100px"><option value="3">3 сканирований</option><option value="4">4 сканирований</option><option value="5">5 сканирований</option></select></label>
+<label class="sort-toggle"><input type="checkbox" id="deadAutoDeleteAuth"> Учитывать ошибки авторизации (401/403)</label>
+<label class="sort-toggle"><input type="checkbox" id="deadAutoDeleteServer"> Учитывать ошибки сервера (5xx)</label>
+<label class="sort-toggle"><input type="checkbox" id="deadAutoDeleteNetwork"> Учитывать ошибки сети и тайм-ауты</label>
 <button id="deadSettingsSaveBtn">Сохранить настройки проверки</button>
 </div>
-<p class="muted">Автоудаление можно отдельно включить или выключить. Канал удаляется только после выбранного количества полных сканирований подряд с HTTP 404/410 или пустым URL. Если ссылка снова отвечает или ошибка не подтверждённая, счётчик сбрасывается. Ответы 401/403 и временные ошибки не удаляются. Перед удалением создаётся резервная копия .bak.</p>
+<p class="muted">Автоудаление включается отдельно. Выберите, какие ошибки считать основанием для удаления: 401/403, HTTP 5xx и сетевые сбои/тайм-ауты. Для выбранных типов ошибка должна повториться 3–5 полных сканирований подряд. Эти ошибки могут быть временными или связаны с авторизацией, поэтому включайте их осознанно. HTTP 200/206 сбрасывает счётчик. Перед удалением создаётся резервная копия .bak.</p>
 <div class="toolbar"><button class="primary" id="deadStartBtn">Проверить ссылки</button><button id="deadStopBtn" disabled>Остановить</button><button id="deadDeleteBtn" disabled>Удалить выбранные проблемные каналы</button><span id="deadStatus" class="muted">Проверка не запускалась</span></div>
 <div style="height:8px;background:#111827;border-radius:8px;overflow:hidden;margin:8px 0 14px"><div id="deadProgress" style="height:8px;width:0%;background:var(--accent)"></div></div>
 <div class="toolbar"><strong>Результаты проверки</strong><label class="sort-toggle"><input type="checkbox" id="deadOnlyBad" checked> Только проблемные</label><label class="sort-toggle"><input type="checkbox" id="deadSelectAll"> Выбрать все проблемные</label></div>
@@ -465,10 +468,13 @@ setInterval(refreshScan,1200);refreshScan();async function loadDeadSettings(){
   document.getElementById('deadInterval').value=d.interval_hours??0;
   document.getElementById('deadAutoDeleteEnabled').checked=d.auto_delete_enabled===true;
   document.getElementById('deadAutoDeleteAfter').value=String(d.auto_delete_after||3);
+   document.getElementById('deadAutoDeleteAuth').checked=d.auto_delete_auth_errors===true;
+   document.getElementById('deadAutoDeleteServer').checked=d.auto_delete_server_errors===true;
+   document.getElementById('deadAutoDeleteNetwork').checked=d.auto_delete_network_errors===true;
  }catch(e){document.getElementById('deadStatus').textContent='Ошибка настроек: '+e.message}
 }
 document.getElementById('deadSettingsSaveBtn').onclick=async()=>{
- const payload={include_domains:document.getElementById('deadIncludeDomains').value,exclude_domains:document.getElementById('deadExcludeDomains').value,interval_hours:Number(document.getElementById('deadInterval').value),auto_delete_enabled:document.getElementById('deadAutoDeleteEnabled').checked,auto_delete_after:Number(document.getElementById('deadAutoDeleteAfter').value)};
+ const payload={include_domains:document.getElementById('deadIncludeDomains').value,exclude_domains:document.getElementById('deadExcludeDomains').value,interval_hours:Number(document.getElementById('deadInterval').value),auto_delete_enabled:document.getElementById('deadAutoDeleteEnabled').checked,auto_delete_after:Number(document.getElementById('deadAutoDeleteAfter').value),auto_delete_auth_errors:document.getElementById('deadAutoDeleteAuth').checked,auto_delete_server_errors:document.getElementById('deadAutoDeleteServer').checked,auto_delete_network_errors:document.getElementById('deadAutoDeleteNetwork').checked};
  try{const r=await api('dead-scan/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка сохранения');document.getElementById('deadStatus').textContent='Настройки сохранены. Интервал: '+d.interval_hours+' ч · автоудаление: '+(d.auto_delete_enabled?'включено после '+d.auto_delete_after+' сканирований':'выключено');await refreshDeadScan()}catch(e){document.getElementById('deadStatus').textContent='Ошибка настроек: '+e.message}
 };
 async function refreshDeadScan(){
@@ -773,7 +779,7 @@ def session_worker():
         CREDENTIALS_CHANGED.clear()
 
 def read_dead_settings() -> dict:
-    defaults = {"include_domains": [], "exclude_domains": [], "interval_hours": 0, "deletion_mode": "manual", "auto_delete_enabled": False, "auto_delete_after": 3}
+    defaults = {"include_domains": [], "exclude_domains": [], "interval_hours": 0, "deletion_mode": "manual", "auto_delete_enabled": False, "auto_delete_after": 3, "auto_delete_auth_errors": False, "auto_delete_server_errors": False, "auto_delete_network_errors": False}
     try:
         data = json.loads(DEAD_SETTINGS_FILE.read_text(encoding="utf-8"))
         if isinstance(data, dict):
@@ -818,7 +824,10 @@ def save_dead_settings(payload: dict) -> dict:
         raise ValueError("Порог автоудаления должен быть 3, 4 или 5 сканирований")
     if delete_after not in (3, 4, 5):
         raise ValueError("Порог автоудаления должен быть 3, 4 или 5 сканирований")
-    settings = {"include_domains": include, "exclude_domains": exclude, "interval_hours": interval, "deletion_mode": mode, "auto_delete_enabled": enabled, "auto_delete_after": delete_after}
+    auth_errors = payload.get("auto_delete_auth_errors", False) is True
+    server_errors = payload.get("auto_delete_server_errors", False) is True
+    network_errors = payload.get("auto_delete_network_errors", False) is True
+    settings = {"include_domains": include, "exclude_domains": exclude, "interval_hours": interval, "deletion_mode": mode, "auto_delete_enabled": enabled, "auto_delete_after": delete_after, "auto_delete_auth_errors": auth_errors, "auto_delete_server_errors": server_errors, "auto_delete_network_errors": network_errors}
     DEAD_SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
     tmp = DEAD_SETTINGS_FILE.with_suffix(".tmp")
     tmp.write_text(json.dumps(settings, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -933,7 +942,11 @@ def dead_scan_worker() -> None:
             url = str(channel.get("url") or "").strip()
             code, message = probe_stream(url) if url else (None, "URL отсутствует")
             ok = code in (200, 206)
-            item = {"id": channel.get("id", ""), "title": channel.get("title", ""), "group": channel.get("group", ""), "url": url, "http": code, "status": message, "ok": ok, "auto_deletable": (not url or code in (404, 410)), "bad_scans": 0}
+            auth_failure = code in (401, 403) and settings.get("auto_delete_auth_errors") is True
+            server_failure = code is not None and 500 <= code <= 599 and settings.get("auto_delete_server_errors") is True
+            network_failure = code is None and message.startswith("Ошибка соединения:") and settings.get("auto_delete_network_errors") is True
+            auto_deletable = (not url or code in (404, 410) or auth_failure or server_failure or network_failure)
+            item = {"id": channel.get("id", ""), "title": channel.get("title", ""), "group": channel.get("group", ""), "url": url, "http": code, "status": message, "ok": ok, "auto_deletable": auto_deletable, "bad_scans": 0}
             scan_results.append(item)
             with DEAD_LOCK:
                 DEAD_STATE["results"].append(item)
