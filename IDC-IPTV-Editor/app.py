@@ -200,7 +200,8 @@ def read_channel_names():
         return {}
 
 def write_channel_names(names):
-    clean = {str(k): str(v).strip() for k, v in names.items() if str(k).isdigit() and str(v).strip() and len(str(v)) <= 200}
+    clean = read_channel_names()
+    clean.update({str(k): str(v).strip() for k, v in names.items() if str(k).isdigit() and str(v).strip() and len(str(v)) <= 200})
     NAMES_FILE.parent.mkdir(parents=True, exist_ok=True)
     tmp = NAMES_FILE.with_suffix(".tmp")
     tmp.write_text(json.dumps(clean, ensure_ascii=False, indent=2), encoding="utf-8")
