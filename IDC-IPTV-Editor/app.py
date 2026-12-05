@@ -53,8 +53,62 @@ input{min-width:120px;width:100%}.sort-toggle{display:inline-flex;align-items:ce
 #search{max-width:360px}#status{margin:8px 0 14px;color:var(--muted)}
 .tablewrap{overflow:auto;border:1px solid var(--line);border-radius:10px}table{border-collapse:collapse;width:100%;min-width:1100px;background:var(--panel)}th,td{padding:9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}th{position:sticky;top:0;background:#172033;z-index:1;font-size:12px;color:#cbd5e1}td.num{width:44px;color:var(--muted)}td.logo{width:104px;min-width:104px}td.logo img{width:84px;height:60px;object-fit:contain}td input{min-width:100px}td input.title{min-width:180px}td input.desc{min-width:180px}td input.group{min-width:130px}td input.logo-url{min-width:170px}.actions{white-space:nowrap}.actions button{padding:5px 8px;margin:1px}.hiddenrow{opacity:.55}.check{text-align:center}.check input{width:auto;min-width:auto}
 @media(max-width:650px){main{padding:10px}header{padding:16px}}
+
+/* IDC IPTV Studio theme */
+:root{--bg:#0b1016;--panel:#141d27;--line:#263744;--text:#edf7f8;--muted:#8ea5ae;--accent:#25d6c4}
+body{background:radial-gradient(ellipse at 12% 0%,rgba(18,105,112,.18),transparent 34%),#0b1016;color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+header{padding:24px;background:linear-gradient(120deg,#101923 0%,#142b35 58%,#172332 100%);border-bottom:1px solid #28424b;box-shadow:0 16px 48px rgba(0,0,0,.24)}
+.head-inner{max-width:1600px}
+.brand-row{display:flex;align-items:center;gap:16px;margin-bottom:20px}
+.brand-logo{width:68px;height:68px;object-fit:contain;padding:7px;border-radius:18px;background:linear-gradient(145deg,#fff,#dce9e9);box-shadow:0 8px 28px rgba(0,0,0,.25)}
+.brand-copy h1{font-size:25px;letter-spacing:.5px;margin:0 0 4px;font-weight:800}
+.brand-copy h1 span{color:#32d6c6}
+.head-sub{margin:0;color:#9db5bd;font-size:13px}
+.session-card{border:1px solid #2d4952;background:linear-gradient(135deg,rgba(15,31,39,.96),rgba(18,27,39,.94));border-radius:18px;padding:16px 18px;box-shadow:0 12px 32px rgba(0,0,0,.16)}
+.session-top{margin-bottom:14px}
+.session-title{font-size:14px;letter-spacing:.2px}
+.session-grid{gap:11px}
+.session-item{padding:12px 13px;border:1px solid rgba(64,100,110,.42);border-radius:12px;background:rgba(22,40,49,.72)}
+.session-label{letter-spacing:.7px;font-weight:700;font-size:10px;color:#82a3ad}
+.session-value{font-size:13px;color:#e5f4f5}
+.session-grid .session-item:before{display:inline-block;margin-right:7px;font-size:13px}
+.session-grid .session-item:nth-child(1) .session-label:before{content:"◉  "}
+.session-grid .session-item:nth-child(2) .session-label:before{content:"◆  "}
+.session-grid .session-item:nth-child(3) .session-label:before{content:"◷  "}
+.session-grid .session-item:nth-child(4) .session-label:before{content:"▦  "}
+.session-paths .session-item{background:rgba(12,25,33,.7)}
+main{max-width:1600px;padding:24px}
+.toolbar{gap:9px}
+input,button{border-radius:10px;border-color:#30424e;background:#111c25;color:#e8f5f6;transition:border-color .16s,background .16s,transform .16s}
+input:focus{outline:none;border-color:#24cbbb;box-shadow:0 0 0 3px rgba(36,203,187,.12)}
+.sort-toggle{border-color:#304b55;background:#14232c;color:#cde5e7;border-radius:10px}
+.sort-toggle input{accent-color:#22cdbb}
+button{background:#1a303a;border-color:#31515a;font-weight:650}
+button:hover{background:#23434b;border-color:#35bdb2;transform:translateY(-1px)}
+button.primary{background:linear-gradient(135deg,#10a99e,#167e91);border-color:#24cbbb;color:white;box-shadow:0 5px 18px rgba(17,169,158,.2)}
+#reload:before{content:"↻";margin-right:7px;font-size:16px}
+#add:before{content:"＋";margin-right:7px}
+#save:before{content:"✓";margin-right:7px}
+#scanStartBtn:before{content:"▶";margin-right:7px}
+#scanStopBtn:before{content:"■";margin-right:7px}
+#scanNamesSaveBtn:before{content:"▣";margin-right:7px}
+#scanAddBtn:before{content:"＋";margin-right:7px}
+#search{max-width:390px;background:#101b24}
+#status{padding:11px 14px;border:1px solid #263e49;border-radius:11px;background:#111d26;color:#a9c4ca}
+.tablewrap{border:1px solid #29414b;border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.14)}
+table{background:#121c25}
+th{background:#1b2b35;color:#b8d2d7;border-bottom:1px solid #36515b}
+td{border-bottom-color:#263944}
+tbody tr:hover{background:rgba(30,95,99,.12)}
+td.logo img{width:84px;height:60px;object-fit:contain;padding:3px;border-radius:8px;background:#eaf0f1}
+main>section{border-color:#2b4650!important;background:linear-gradient(145deg,#14232d,#111a24)!important;border-radius:16px!important;box-shadow:0 12px 32px rgba(0,0,0,.15)}
+main>section h2{display:flex;align-items:center;gap:10px;color:#e6f6f6}
+main>section h2:before{content:"◉";display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:#123f42;color:#39d8c9;font-size:15px}
+#scanProgress{background:linear-gradient(90deg,#17b7a8,#55e2cf)!important}
+.muted{color:#91a8b0}
+@media(max-width:650px){header{padding:16px 12px}.brand-logo{width:54px;height:54px;border-radius:14px}.brand-copy h1{font-size:20px}.brand-row{gap:12px;margin-bottom:15px}main{padding:12px}}
 </style></head><body>
-<header><div class="head-inner"><h1>IDC IPTV Editor</h1><div class="head-sub">Управление плейлистом и автоматическое поддержание сессии IDC</div>
+<header><div class="head-inner"><div class="brand-row"><img class="brand-logo" src="logo.png" alt="IDC"><div class="brand-copy"><h1><span>IDC</span> IPTV STUDIO</h1><div class="head-sub">Управление эфиром · редактор M3U · сессия IDC</div></div></div>
 <section class="session-card" aria-label="Состояние сессии IDC"><div class="session-top"><span class="session-pill"><span class="session-dot"></span><span id="sessionState">Подключение…</span></span><span class="session-title">Состояние IDC</span></div>
 <div class="session-grid"><div class="session-item"><span class="session-label">Домен потока</span><span class="session-value" id="sessionDomain">—</span></div><div class="session-item"><span class="session-label">Токен</span><span class="session-value" id="sessionToken">Проверяется…</span></div><div class="session-item"><span class="session-label">Последняя проверка</span><span class="session-value" id="sessionCheck">—</span></div><div class="session-item"><span class="session-label">Каналов в источнике</span><span class="session-value" id="sessionChannels">—</span></div></div>
 <div class="session-paths"><div class="session-item"><span class="session-label">Исходный плейлист</span><span class="session-value" id="sessionSource">—</span></div><div class="session-item"><span class="session-label">Выходной плейлист</span><span class="session-value" id="sessionOutput">—</span></div></div></section></div></header>
@@ -538,6 +592,18 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlparse(self.path).path.rstrip("/")
+        if path.endswith("/logo.png") or path == "/logo.png":
+            try:
+                logo = Path(__file__).with_name("logo.png").read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Length", str(len(logo)))
+                self.send_header("Cache-Control", "public, max-age=86400")
+                self.end_headers()
+                self.wfile.write(logo)
+            except Exception as err:
+                return self.send_json(404, {"error": "Логотип IDC недоступен: " + str(err)})
+            return
         if path.endswith("/api/channels") or path == "/api/channels":
             try:
                 header, channels, source, output = load_channels()
