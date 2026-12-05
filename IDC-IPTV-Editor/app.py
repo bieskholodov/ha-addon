@@ -410,7 +410,7 @@ function collect(){
   c[el.dataset.key]=el.type==='checkbox'?el.checked:el.value;
  });
 }
-document.getElementById('rows').addEventListener('change',e=>{collect();if(e.target.dataset.key==='hidden'||e.target.dataset.key==='deleted')render()});
+document.getElementById('rows').addEventListener('change',e=>{const key=e.target.dataset.key;if(!key)return;const c=channels.find(x=>x.id===e.target.dataset.id);if(c)c[key]=e.target.type==='checkbox'?e.target.checked:e.target.value;if(key==='hidden'&&c)e.target.closest('tr')?.classList.toggle('hiddenrow',c.hidden)});
 document.getElementById('rows').addEventListener('input',e=>{if(e.target.dataset.key){const c=channels.find(x=>x.id===e.target.dataset.id);if(c)c[e.target.dataset.key]=e.target.value}});
 document.getElementById('rows').addEventListener('change',async e=>{
  const file=e.target.closest('[data-logo-file]')?.files?.[0];if(!file)return;
@@ -518,10 +518,13 @@ async function refreshDeadScan(){
   document.getElementById('deadStatus').textContent=d.running?'Проверено '+d.checked+' из '+total+' · проблемных: '+bad+' · пропущено: '+(d.skipped||0):(d.error?'Ошибка: '+d.error:(d.finished_at?'Завершено · проверено: '+d.checked+' · проблемных: '+bad+' · удалено: '+(d.deleted||0):'Проверка не запускалась'));
   document.getElementById('deadProgress').style.width=pct+'%';
   document.getElementById('deadStartBtn').disabled=d.running;document.getElementById('deadStopBtn').disabled=!d.running;
-  const only=document.getElementById('deadOnlyBad').checked,body=document.getElementById('deadRows');body.innerHTML='';
-  d.results.filter(x=>!only||!x.ok).forEach(x=>{const tr=document.createElement('tr');tr.innerHTML='<td class="check">'+(!x.ok?'<input type="checkbox" class="deadPick" data-id="'+esc(x.id)+'">':'')+'</td><td>'+esc(x.title||'Без названия')+(x.group?' <span class="muted">· '+esc(x.group)+'</span>':'')+'</td><td>'+(x.http??'—')+'</td><td style="color:'+(x.ok?'#86efac':'#fca5a5')+'">'+esc(x.status)+(x.auto_deletable?' · плохих сканирований подряд: '+(x.bad_scans||0):'')+'</td><td style="max-width:460px;overflow-wrap:anywhere">'+esc(x.url||'—')+'</td>';body.appendChild(tr)});
+  const only=document.getElementById('deadOnlyBad').checked,body=document.getElementById('deadRows');
+  const selectedDeadIds=new Set([...body.querySelectorAll('.deadPick:checked')].map(el=>el.dataset.id));
+  body.innerHTML='';
+  d.results.filter(x=>!only||!x.ok).forEach(x=>{const tr=document.createElement('tr');tr.innerHTML='<td class="check">'+(!x.ok?'<input type="checkbox" class="deadPick" data-id="'+esc(x.id)+'" '+(selectedDeadIds.has(String(x.id))?'checked':'')+'>':'')+'</td><td>'+esc(x.title||'Без названия')+(x.group?' <span class="muted">· '+esc(x.group)+'</span>':'')+'</td><td>'+(x.http??'—')+'</td><td style="color:'+(x.ok?'#86efac':'#fca5a5')+'">'+esc(x.status)+(x.auto_deletable?' · плохих сканирований подряд: '+(x.bad_scans||0):'')+'</td><td style="max-width:460px;overflow-wrap:anywhere">'+esc(x.url||'—')+'</td>';body.appendChild(tr)});
+  const visibleDeadPicks=[...body.querySelectorAll('.deadPick')];
+  document.getElementById('deadSelectAll').checked=visibleDeadPicks.length>0&&visibleDeadPicks.every(el=>el.checked);
   document.getElementById('deadDeleteBtn').disabled=d.running||!bad;
-  document.getElementById('deadSelectAll').checked=false;
  }catch(e){document.getElementById('deadStatus').textContent='Ошибка: '+e.message}
 }
 document.getElementById('deadStartBtn').onclick=async()=>{try{const r=await api('dead-scan/start',{method:'POST'});const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка запуска');await refreshDeadScan()}catch(e){document.getElementById('deadStatus').textContent='Ошибка запуска: '+e.message}};
