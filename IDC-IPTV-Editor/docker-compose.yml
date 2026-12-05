@@ -1,0 +1,21 @@
+services:
+  idc-iptv-editor:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ghcr.io/bieskholodov/idc-iptv-editor:latest
+    container_name: idc-iptv-editor
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PORT: "8098"
+      DATA_DIR: /data
+      HA_CONFIG_DIR: /data
+      WWW_DIR: /data/www
+      IDC_STANDALONE: "1"
+    ports:
+      # Localhost-only by default. Use a reverse proxy for remote access.
+      - "127.0.0.1:8098:8098"
+    volumes:
+      - ./data:/data
