@@ -759,7 +759,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(item, dict):
                     return self.send_json(200, {"ok": True})
                 filename = str(item.get("filename", ""))
-                if re.fullmatch(r"[a-f0-9]{64}\\.(?:png|jpg|webp|gif)", filename):
+                if re.fullmatch(r"[a-f0-9]{64}\.(?:png|jpg|webp|gif)", filename):
                     (CUSTOM_LOGOS_DIR / filename).unlink(missing_ok=True)
                 item["deleted"] = True
                 write_custom_logos(logos)
@@ -870,7 +870,7 @@ class Handler(BaseHTTPRequestHandler):
                 if (not isinstance(logo_data, dict) or logo_data.get("deleted")
                         or saved_channel is None or saved_channel.get("logo", "") != logo_data.get("url")):
                     filename = str(logo_data.get("filename", "")) if isinstance(logo_data, dict) else ""
-                    if re.fullmatch(r"[a-f0-9]{64}\\.(?:png|jpg|webp|gif)", filename):
+                    if re.fullmatch(r"[a-f0-9]{64}\.(?:png|jpg|webp|gif)", filename):
                         (CUSTOM_LOGOS_DIR / filename).unlink(missing_ok=True)
                     logo_overrides.pop(logo_id, None)
             write_custom_logos(logo_overrides)
