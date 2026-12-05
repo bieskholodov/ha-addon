@@ -1002,7 +1002,8 @@ def dead_scan_worker() -> None:
     try:
         _, channels, _, _ = load_channels()
         settings = read_dead_settings()
-        eligible, skipped = [], 0        for channel in channels:
+        eligible, skipped = [], 0
+        for channel in channels:
             if dead_domain_allowed(str(channel.get("url") or "").strip(), settings):
                 eligible.append(channel)
             else:
