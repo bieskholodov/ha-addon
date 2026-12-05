@@ -15,7 +15,7 @@ services:
       WWW_DIR: /data/www
       IDC_STANDALONE: "1"
     ports:
-      # Localhost-only by default. Use a reverse proxy for remote access.
-      - "127.0.0.1:8098:8098"
+      # LAN access; keep this port off the public Internet.
+      - "${BIND_IP:-0.0.0.0}:8098:8098"
     volumes:
       - ./data:/data
