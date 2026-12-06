@@ -1,28 +1,28 @@
 configuration:
   username:
     name: Admin Username
-    description: Username to log into the Web UI (default is admin).
+    description: Username used to create the initial account (default is admin). Applied during first-time setup; an existing account is not changed automatically.
   wg_host:
     name: External Server Host / DDNS
-    description: Public static IP address or DDNS domain name that clients will use to connect from the internet.
+    description: Public static IP address or DDNS domain used in client configurations. If the database already exists, changing this option does not automatically update it or existing client profiles.
   password:
     name: Initial Admin Password
-    description: Password used to automatically create the initial 'admin' account on first startup. Leave empty to configure via the browser setup wizard.
+    description: Password used to create the initial account during first-time setup. Leave empty to configure credentials through the browser setup wizard. Changing this option does not change an existing account password.
   wg_port:
     name: AmneziaWG VPN Port
-    description: UDP port on which the AmneziaWG server listens for incoming VPN connections (default is 51820).
+    description: VPN server UDP port (default is 51820). It is stored during initial setup; changing this option after database creation does not automatically update server settings or client profiles.
   wg_default_dns:
     name: Default DNS Server
-    description: DNS server automatically assigned to newly created client configurations (e.g., 1.1.1.1 or 8.8.8.8).
+    description: Default DNS server for client configurations (e.g., 1.1.1.1 or 8.8.8.8). Used during initial setup; existing client profiles are not changed automatically.
   wg_default_address:
     name: VPN Client Subnet
-    description: Internal IPv4 address range assigned to clients inside the VPN tunnel (default is 10.8.0.x).
+    description: Internal IPv4 address range for VPN clients (default is 10.8.0.x). Used during initial setup of an empty database; an existing database and clients are not reconfigured automatically.
   wg_default_ipv6_address:
     name: VPN Client IPv6 Subnet
-    description: IPv6 CIDR used for assigning internal IPv6 addresses to VPN clients during initial setup (default is fdcc:ad94:bacf:61a4::cafe:0/112). Existing clients and an initialized database are not changed automatically.
+    description: IPv6 CIDR used during initial setup (default is fdcc:ad94:bacf:61a4::cafe:0/112). An existing database and clients are not reconfigured automatically.
   wg_allowed_ips:
     name: Default Allowed IPs
-    description: Traffic routing rule for clients (0.0.0.0/0 routes all traffic through the VPN; specify a local subnet for split-tunneling).
+    description: Routing rule for client configurations (0.0.0.0/0 routes all IPv4 traffic through the VPN; ::/0 routes all IPv6 traffic). Used during initial setup; existing client profiles are not changed automatically.
   reset_data:
     name: Reset Database on Startup
     description: WARNING! Performs a one-time deletion of keys, clients, and database. A marker prevents repeat deletion; turn it off after resetting.
