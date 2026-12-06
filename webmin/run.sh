@@ -1,5 +1,12 @@
 #!/usr/bin/with-contenv bashio
 
+# Проверка пароля: не запускать аддон с пустым или стандартным паролем.
+PASS=$(bashio::config 'password')
+if [ -z "$PASS" ] || [ "$PASS" = "changeme" ]; then
+    bashio::log.error "Задайте собственный пароль в настройках аддона Webmin (параметр password)."
+    exit 1
+fi
+
 # 0. Локаль и токены HA CLI
 export LANG=ru_RU.UTF-8 LANGUAGE=ru_RU:ru LC_ALL=ru_RU.UTF-8
 printf "LANG=ru_RU.UTF-8\nLANGUAGE=ru_RU:ru\nLC_ALL=ru_RU.UTF-8\n" > /etc/default/locale
