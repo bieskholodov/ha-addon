@@ -12,7 +12,7 @@ COPY run.sh /run.sh
 RUN sed -i 's/\r$//' /run.sh && chmod a+x /run.sh
 
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
-    CMD curl -fsS http://127.0.0.1:8099/ >/dev/null || exit 1
+    CMD curl -fsS http://127.0.0.1:51823/ >/dev/null || exit 1
 
 ENTRYPOINT []
 CMD [ "/bin/sh", "/run.sh" ]
