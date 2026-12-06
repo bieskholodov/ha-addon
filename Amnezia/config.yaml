@@ -1,5 +1,5 @@
 name: "AmneziaWG Easy"
-version: "5.6.14"
+version: "5.6.15"
 slug: "amnezia_wg_easy"
 description: "AmneziaWG VPN server with client management and web UI"
 url: "https://github.com/bieskholodov/ha-addon/"
@@ -14,7 +14,7 @@ boot: auto
 # by the host kernel. Port mappings are not used in host network mode.
 host_network: true
 ingress: true
-ingress_port: 8099
+ingress_port: 51823
 panel_icon: mdi:shield-key
 panel_title: AmneziaWG
 webui: "http://[HOST]:[PORT:51821]"
