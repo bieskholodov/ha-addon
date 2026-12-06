@@ -142,7 +142,7 @@ http {
 
     # Прокси для Home Assistant Ingress
     server {
-        listen 8099 default_server;
+        listen 51823 default_server;
 
         location / {
             rewrite ^(.*)\$ ${INGRESS_ENTRY}\$1 break;
@@ -206,7 +206,7 @@ http {
     }
 
     server {
-        listen 8099 default_server;
+        listen 51823 default_server;
         location / {
             proxy_pass         http://127.0.0.1:51822;
             proxy_http_version 1.1;
