@@ -16,6 +16,10 @@ Because it runs in userspace mode (`amneziawg-go`), it works out of the box on m
 
 ---
 
+## ⚠️ Important: Initial Setup Only
+
+The options below are primarily initialization defaults. They are passed to `wg-easy` only when `wg-easy.db` does not exist and the add-on is performing unattended first-time setup (with an initial password configured). Changing these options after the database has been created does **not** automatically update the existing database, server settings, administrator account, or client profiles. Review **Admin → Settings** in the Web UI and regenerate client profiles where necessary. The `reset_data` option is destructive and should only be used when you intentionally want to erase the existing database and client data.
+
 ## 🔧 Configuration Options
 
 ### `wg_host` (Required)
@@ -54,7 +58,9 @@ When set to `true`, performs a one-time wipe of existing keys, client profiles, 
 
 ---
 
-Changing `wg_host`, `wg_port`, DNS, or allowed IP settings after the database has been initialized does not overwrite the application database automatically. Review **Admin → Settings** in the Web UI when changing these values; existing client profiles may need to be regenerated.\n\n## 🛡️ AmneziaWG Obfuscation Parameters
+Changing initialization options after the database has been initialized does not overwrite the application database automatically. Review **Admin → Settings** in the Web UI when changing these values; existing client profiles may need to be regenerated.
+
+## 🛡️ AmneziaWG Obfuscation Parameters
 
 On first startup, the server automatically generates unique cryptographic keys and random **AmneziaWG 2.0** obfuscation parameters (`Jc`, `Jmin`, `Jmax`, `S1–S4`, and dynamic header ranges `H1–H4`).
 
