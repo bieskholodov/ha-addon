@@ -1,31 +1,40 @@
 configuration:
   username:
     name: Admin Username
-    description: Username used to create the initial account (default is admin). Applied during first-time setup; an existing account is not changed automatically.
+    description: >-
+      Username used to create the initial account (default is admin). Applied during first-time setup; an existing account is not changed automatically.
   wg_host:
     name: External Server Host / DDNS
-    description: Server address used during initial setup and in client configurations. After the database exists, this add-on option does not sync changes into the app: change the address in AmneziaWG Easy → Admin → Settings and update client profiles if needed.
+    description: >-
+      Server address used during initial setup and in client configurations. After the database exists, this add-on option does not sync changes into the app: change the address in AmneziaWG Easy → Admin → Settings and update client profiles if needed.
   password:
     name: Initial Admin Password
-    description: Password used to create the initial account during first-time setup. Leave empty to configure credentials through the browser setup wizard. Changing this option does not change an existing account password.
+    description: >-
+      Password used to create the initial account during first-time setup. Leave empty to configure credentials through the browser setup wizard. Changing this option does not change an existing account password.
   wg_port:
     name: AmneziaWG VPN Port
-    description: Initial VPN UDP port (default is 51820). After database creation, changing this add-on option does not change the port in the app: update it in AmneziaWG Easy → Admin → Settings and verify your router's port forwarding.
+    description: >-
+      Initial VPN UDP port (default is 51820). After database creation, changing this add-on option does not change the port in the app: update it in AmneziaWG Easy → Admin → Settings and verify your router's port forwarding.
   wg_default_dns:
     name: Default DNS Server
-    description: Initial DNS for client configurations (e.g., 1.1.1.1 or 8.8.8.8). After database creation, this add-on option does not update app settings or previously downloaded profiles. Change DNS in the Web UI if available, then export client profiles again.
+    description: >-
+      Initial DNS for client configurations (e.g., 1.1.1.1 or 8.8.8.8). After database creation, this add-on option does not update app settings or previously downloaded profiles. Change DNS in the Web UI if available, then export client profiles again.
   wg_default_address:
     name: VPN Client Subnet
-    description: Initial IPv4 subnet for VPN clients (default is 10.8.0.x). Applied when an empty database is created. Changing the subnet later requires a planned migration of server and client addressing; do not change it only in add-on options.
+    description: >-
+      Initial IPv4 subnet for VPN clients (default is 10.8.0.x). Applied when an empty database is created. Changing the subnet later requires a planned migration of server and client addressing; do not change it only in add-on options.
   wg_default_ipv6_address:
     name: VPN Client IPv6 Subnet
-    description: Initial IPv6 subnet for VPN clients (default is fdcc:ad94:bacf:61a4::cafe:0/112). Applied when an empty database is created. Changing the subnet on an existing VPN requires a planned migration of server and client addresses; changing this add-on option alone will not reconfigure anything.
+    description: >-
+      Initial IPv6 subnet for VPN clients (default is fdcc:ad94:bacf:61a4::cafe:0/112). Applied when an empty database is created. Changing the subnet on an existing VPN requires a planned migration of server and client addresses; changing this add-on option alone will not reconfigure anything.
   wg_allowed_ips:
     name: Default Allowed IPs
-    description: Initial routing rule for client configurations (0.0.0.0/0 routes all IPv4 traffic through the VPN; ::/0 routes all IPv6 traffic). After database creation, change the corresponding setting in AmneziaWG Easy → Admin → Settings if available, then export client profiles again. Previously downloaded profiles are not changed automatically.
+    description: >-
+      Initial routing rule for client configurations (0.0.0.0/0 routes all IPv4 traffic through the VPN; ::/0 routes all IPv6 traffic). After database creation, change the corresponding setting in AmneziaWG Easy → Admin → Settings if available, then export client profiles again. Previously downloaded profiles are not changed automatically.
   reset_data:
     name: Reset Database on Startup
-    description: WARNING! Performs a one-time deletion of keys, clients, and database. A marker prevents repeat deletion; turn it off after resetting.
+    description: >-
+      WARNING! Performs a one-time deletion of keys, clients, and database. A marker prevents repeat deletion; turn it off after resetting.
 network:
   51820/udp: AmneziaWG VPN Tunnel Port (UDP)
   51821/tcp: Direct Web Management Interface (TCP)
