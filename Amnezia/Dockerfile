@@ -1,4 +1,4 @@
-FROM ghcr.io/bieskholodov/amneziawg-easy@sha256:c6bce6521b89f4fc29dbe86aa06f5046a6fcd71852dd19e5eaf33e5c9724310d
+FROM ghcr.io/bieskholodov/amneziawg-easy:main
 
 RUN apk add --no-cache jq iptables ip6tables bash curl iproute2 nginx ethtool && \
     mkdir -p /run/nginx && \
