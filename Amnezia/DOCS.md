@@ -38,6 +38,12 @@ The DNS server(s) automatically assigned to newly created client configurations.
 The virtual IPv4 subnet used to assign internal VPN addresses to connected clients.
 *Default:* `10.8.0.x`
 
+### `wg_default_ipv6_address`
+The IPv6 CIDR used by wg-easy for VPN clients during the initial unattended setup.
+*Default:* `fd42:42:42::/64`
+
+IPv4 and IPv6 CIDRs must both be supplied for unattended setup. This option is used only when the database is initialized for the first time; it does not overwrite an existing `wg-easy.db` or change existing clients.
+
 ### `wg_allowed_ips`
 Default `AllowedIPs` routing rule placed into client configurations (`0.0.0.0/0` routes all traffic through the VPN; change to your local subnet for split-tunneling).
 *Default:* `0.0.0.0/0`
