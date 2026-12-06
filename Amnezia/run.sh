@@ -17,6 +17,7 @@ PASSWORD=$(jq -r '.password // empty' "$CONFIG_PATH")
 WG_PORT=$(jq -r '.wg_port // 51820' "$CONFIG_PATH")
 WG_DEFAULT_DNS=$(jq -r '.wg_default_dns // "1.1.1.1"' "$CONFIG_PATH")
 WG_DEFAULT_ADDRESS=$(jq -r '.wg_default_address // "10.8.0.x"' "$CONFIG_PATH")
+WG_DEFAULT_IPV6_ADDRESS=$(jq -r '.wg_default_ipv6_address // "fd42:42:42::/64"' "$CONFIG_PATH")
 WG_ALLOWED_IPS=$(jq -r '.wg_allowed_ips // "0.0.0.0/0, ::/0"' "$CONFIG_PATH")
 RESET_DATA=$(jq -r '.reset_data // false' "$CONFIG_PATH")
 
@@ -258,6 +259,8 @@ if [ ! -f "$WG_DIR/wg-easy.db" ] && [ -n "$PASSWORD" ]; then
     export INIT_PORT="$WG_PORT"
     export INIT_DNS="$WG_DEFAULT_DNS"
     export INIT_IPV4_CIDR="$WG_SUBNET"
+    # wg-easy requires IPv4 and IPv6 CIDRs together during unattended setup.
+    export INIT_IPV6_CIDR="$WG_DEFAULT_IPV6_ADDRESS"
     export INIT_ALLOWED_IPS="$WG_ALLOWED_IPS"
     
 
