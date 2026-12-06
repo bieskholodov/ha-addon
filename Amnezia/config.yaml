@@ -1,5 +1,5 @@
 name: "AmneziaWG Easy"
-version: "5.6.10"
+version: "5.6.11"
 slug: "amnezia_wg_easy"
 description: "AmneziaWG VPN server with client management and web UI"
 url: "https://github.com/bieskholodov/ha-addon/"
@@ -10,12 +10,8 @@ arch:
   - aarch64
 startup: services
 boot: auto
-ports:
-  51820/udp: 51820
-  51821/tcp: 51821
-ports_description:
-  51820/udp: "AmneziaWG VPN traffic"
-  51821/tcp: "Web UI direct access (optional; Ingress is available)"
+# IPv6 forwarding is per network namespace; share the host namespace.
+host_network: true
 ingress: true
 ingress_port: 8099
 panel_icon: mdi:shield-key
