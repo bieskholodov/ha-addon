@@ -16,7 +16,7 @@ ingress: true
 ingress_port: 8099
 panel_icon: mdi:shield-key
 panel_title: AmneziaWG
-webui: "http://[HOST]:[PORT:51821]"
+webui: "http://[HOST]:51821"
 privileged:
   - NET_ADMIN
   - SYS_MODULE
