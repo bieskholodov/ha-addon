@@ -31,7 +31,8 @@ Keep the web interface private. Do not expose TCP port `51821` directly to the p
 | `password` | Web-interface password |
 | `wg_port` | VPN UDP port (default: `51820`) |
 | `wg_default_dns` | DNS server assigned to clients |
-| `wg_default_address` | VPN client address range |
+| `wg_default_address` | IPv4 VPN client address range |
+| `wg_default_ipv6_address` | IPv6 VPN client subnet (initial setup) |
 | `wg_allowed_ips` | Networks routed through the VPN |
 | `reset_data` | Reset stored data when explicitly requested |
 
