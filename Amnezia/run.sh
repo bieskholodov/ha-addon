@@ -17,7 +17,7 @@ PASSWORD=$(jq -r '.password // empty' "$CONFIG_PATH")
 WG_PORT=$(jq -r '.wg_port // 51820' "$CONFIG_PATH")
 WG_DEFAULT_DNS=$(jq -r '.wg_default_dns // "1.1.1.1"' "$CONFIG_PATH")
 WG_DEFAULT_ADDRESS=$(jq -r '.wg_default_address // "10.8.0.x"' "$CONFIG_PATH")
-WG_DEFAULT_IPV6_ADDRESS=$(jq -r '.wg_default_ipv6_address // "fd42:42:42::/64"' "$CONFIG_PATH")
+WG_DEFAULT_IPV6_ADDRESS="fd42:42:42::/64" # Internal default; not exposed as an add-on option.
 WG_ALLOWED_IPS=$(jq -r '.wg_allowed_ips // "0.0.0.0/0, ::/0"' "$CONFIG_PATH")
 RESET_DATA=$(jq -r '.reset_data // false' "$CONFIG_PATH")
 
