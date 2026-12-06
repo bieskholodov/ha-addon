@@ -1,6 +1,6 @@
 name: "Webmin"
 description: "Web interface for managing Samba, SSH, FTP, NFS, and Cron"
-version: "2.7130"
+version: "2.7131"
 slug: "webmin"
 url: "https://github.com/bieskholodov/ha-addon/"
 init: false
@@ -35,7 +35,6 @@ map:
   - backup:rw
   - media:rw
 options:
-  password: "changeme"
   ssl: true
   certfile: "fullchain.pem"
   keyfile: "privkey.pem"
@@ -55,8 +54,8 @@ schema:
   enable_ssh: bool
   enable_samba: bool
   enable_ftp: bool
-  enable_nfs: bool
   enable_cron: bool
+  enable_nfs: bool
   nfs_exports:
     - path: str
       pseudo: str
