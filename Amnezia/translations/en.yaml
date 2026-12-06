@@ -17,6 +17,9 @@ configuration:
   wg_default_address:
     name: VPN Client Subnet
     description: Internal IPv4 address range assigned to clients inside the VPN tunnel (default is 10.8.0.x).
+  wg_default_ipv6_address:
+    name: VPN Client IPv6 Subnet
+    description: IPv6 CIDR used for assigning internal IPv6 addresses to VPN clients during initial setup (default is fdcc:ad94:bacf:61a4::cafe:0/112). Existing clients and an initialized database are not changed automatically.
   wg_allowed_ips:
     name: Default Allowed IPs
     description: Traffic routing rule for clients (0.0.0.0/0 routes all traffic through the VPN; specify a local subnet for split-tunneling).
