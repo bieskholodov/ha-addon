@@ -37,7 +37,7 @@ options:
   wg_port: 51820
   wg_default_dns: "1.1.1.1"
   wg_default_address: "10.8.0.x"
-  wg_allowed_ips: "0.0.0.0/0"
+  wg_allowed_ips: "0.0.0.0/0, ::/0"
   reset_data: false
 schema:
   wg_host: str?
