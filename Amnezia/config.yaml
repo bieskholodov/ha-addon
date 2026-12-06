@@ -1,5 +1,5 @@
 name: "AmneziaWG Easy"
-version: "5.6.17"
+version: "5.6.18"
 slug: "amnezia_wg_easy"
 description: "AmneziaWG VPN server with client management and web UI"
 url: "https://github.com/bieskholodov/ha-addon/"
