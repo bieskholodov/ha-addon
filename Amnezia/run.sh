@@ -29,6 +29,24 @@ DEFAULT_IFACE=$(ip route show default 2>/dev/null | awk '/default/ {print $5; ex
 [ -z "$DEFAULT_IFACE" ] && DEFAULT_IFACE="eth0"
 echo "[INFO] Используется сетевой интерфейс: $DEFAULT_IFACE"
 
+# Route client IPv6 traffic through the VPN server when IPv6 is available.
+# The upstream wg-easy hooks configure IPv6 FORWARD and NAT rules; forwarding
+# must also be enabled in this add-on's network namespace.
+if command -v sysctl >/dev/null 2>&1; then
+    sysctl -w net.ipv4.ip_forward=1 >/dev/null 2>&1 || \
+        echo "[WARN] Не удалось включить IPv4 forwarding."
+    sysctl -w net.ipv6.conf.all.disable_ipv6=0 >/dev/null 2>&1 || true
+    sysctl -w net.ipv6.conf.default.disable_ipv6=0 >/dev/null 2>&1 || true
+    if sysctl -w net.ipv6.conf.all.forwarding=1 >/dev/null 2>&1 &&
+       sysctl -w net.ipv6.conf.default.forwarding=1 >/dev/null 2>&1; then
+        echo "[INFO] IPv6 forwarding включён."
+    else
+        echo "[WARN] Не удалось включить IPv6 forwarding; проверьте возможности ядра и привилегии аддона."
+    fi
+else
+    echo "[WARN] sysctl не найден; IPv6 forwarding не удалось настроить автоматически."
+fi
+
 rm -rf /var/run/amneziawg/* /var/run/wireguard/*
 ip link del dev wg0 2>/dev/null || true
 
@@ -225,6 +243,7 @@ export EXPERIMENTAL_AWG="true"
 export OVERRIDE_AUTO_AWG="awg"
 export UI_SHOW_UPDATE="false"
 export WG_QUICK_USERSPACE_IMPLEMENTATION="amneziawg-go"
+export DISABLE_IPV6="false"
 
 if [ -f "$WG_DIR/wg-easy.db" ]; then
     echo "[INFO] Найдена существующая база wg-easy.db; параметры первоначальной настройки (включая wg_host) повторно не применяются."
