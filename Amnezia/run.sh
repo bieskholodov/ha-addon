@@ -30,22 +30,30 @@ DEFAULT_IFACE=$(ip route show default 2>/dev/null | awk '/default/ {print $5; ex
 [ -z "$DEFAULT_IFACE" ] && DEFAULT_IFACE="eth0"
 echo "[INFO] Используется сетевой интерфейс: $DEFAULT_IFACE"
 
-# Route client IPv6 traffic through the VPN server when IPv6 is available.
-# The upstream wg-easy hooks configure IPv6 FORWARD and NAT rules; forwarding
-# must also be enabled in this add-on's network namespace.
+# IPv6 forwarding must be enabled in the network namespace where wg0 lives.
+# In Home Assistant bridge-mode add-ons /proc/sys can be read-only; in that
+# case setting sysctls here cannot work. The add-on must use host networking
+# (configured in config.yaml) so it shares the host's already-enabled forwarding.
 if command -v sysctl >/dev/null 2>&1; then
     sysctl -w net.ipv4.ip_forward=1 >/dev/null 2>&1 || \
         echo "[WARN] Не удалось включить IPv4 forwarding."
     sysctl -w net.ipv6.conf.all.disable_ipv6=0 >/dev/null 2>&1 || true
     sysctl -w net.ipv6.conf.default.disable_ipv6=0 >/dev/null 2>&1 || true
-    if sysctl -w net.ipv6.conf.all.forwarding=1 >/dev/null 2>&1 &&
-       sysctl -w net.ipv6.conf.default.forwarding=1 >/dev/null 2>&1; then
-        echo "[INFO] IPv6 forwarding включён."
+    sysctl -w net.ipv6.conf.all.forwarding=1 >/dev/null 2>&1 || true
+    sysctl -w net.ipv6.conf.default.forwarding=1 >/dev/null 2>&1 || true
+
+    IPV6_FORWARDING=$(sysctl -n net.ipv6.conf.all.forwarding 2>/dev/null || echo 0)
+    IPV6_DEFAULT_FORWARDING=$(sysctl -n net.ipv6.conf.default.forwarding 2>/dev/null || echo 0)
+    if [ "$IPV6_FORWARDING" = "1" ] && [ "$IPV6_DEFAULT_FORWARDING" = "1" ]; then
+        echo "[INFO] IPv6 forwarding подтверждён: all=1, default=1."
     else
-        echo "[WARN] Не удалось включить IPv6 forwarding; проверьте возможности ядра и привилегии аддона."
+        echo "[ERROR] IPv6 forwarding недоступен (all=$IPV6_FORWARDING, default=$IPV6_DEFAULT_FORWARDING)."
+        echo "[ERROR] В bridge-режиме Home Assistant запись в /proc/sys может быть запрещена."
+        echo "[ERROR] Включите host_network: true в конфигурации аддона и убедитесь, что IPv6 forwarding включён на хосте."
+        echo "[WARN] IPv6-трафик клиентов через VPN в текущем сетевом режиме работать не будет."
     fi
 else
-    echo "[WARN] sysctl не найден; IPv6 forwarding не удалось настроить автоматически."
+    echo "[ERROR] sysctl не найден; невозможно проверить IPv6 forwarding."
 fi
 
 rm -rf /var/run/amneziawg/* /var/run/wireguard/*
@@ -152,7 +160,6 @@ http {
             proxy_send_timeout  3600;
         }
     }
-
 
     server {
         listen 51821 default_server;
@@ -262,8 +269,6 @@ if [ ! -f "$WG_DIR/wg-easy.db" ] && [ -n "$PASSWORD" ]; then
     # wg-easy requires IPv4 and IPv6 CIDRs together during unattended setup.
     export INIT_IPV6_CIDR="$WG_DEFAULT_IPV6_ADDRESS"
     export INIT_ALLOWED_IPS="$WG_ALLOWED_IPS"
-    
-
 fi
 unset PASSWORD
 
