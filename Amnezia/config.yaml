@@ -1,5 +1,5 @@
 name: "AmneziaWG Easy"
-version: "5.6.12"
+version: "5.6.13"
 slug: "amnezia_wg_easy"
 description: "AmneziaWG VPN server with client management and web UI"
 url: "https://github.com/bieskholodov/ha-addon/"
@@ -37,6 +37,7 @@ options:
   wg_port: 51820
   wg_default_dns: "1.1.1.1"
   wg_default_address: "10.8.0.x"
+  wg_default_ipv6_address: "fd42:42:42::/64"
   wg_allowed_ips: "0.0.0.0/0, ::/0"
   reset_data: false
 schema:
@@ -46,5 +47,6 @@ schema:
   wg_port: port
   wg_default_dns: str
   wg_default_address: str
+  wg_default_ipv6_address: str
   wg_allowed_ips: str
   reset_data: bool
