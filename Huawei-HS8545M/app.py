@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import urllib.error
+import urllib.request
 import html
 import json
 import logging
@@ -160,6 +163,60 @@ def worker() -> None:
         STOP.wait(interval)
 
 
+
+def response_content_is_html(content_type: str) -> bool:
+    return "text/html" in (content_type or "").lower()
+
+
+def http_readonly_probe(host: str, port: int) -> dict:
+    """Inspect known HTTP paths without credentials or state-changing requests."""
+    base = "http://{}:{}".format(host, port)
+    paths = ("/", "/login.asp", "/asp/GetRandCount.asp", "/getpage.gch", "/DevInfoGet.cgi")
+    results = []
+    seen_hashes = {}
+    for path in paths:
+        item = {"path": path, "status": None, "content_type": None, "sha256": None,
+                "title": None, "classification": "unknown"}
+        request = urllib.request.Request(base + path, headers={"User-Agent": "Huawei-HS8545M-Addon/1.0"})
+        try:
+            with urllib.request.urlopen(request, timeout=4) as response:
+                body = response.read(262144)
+                item["status"] = response.status
+                item["content_type"] = response.headers.get("Content-Type", "")
+            digest = hashlib.sha256(body).hexdigest()
+            item["sha256"] = digest
+            previous = seen_hashes.get(digest)
+            if previous:
+                item["same_as"] = previous
+            else:
+                seen_hashes[digest] = path
+            text = body.decode("utf-8", errors="replace")
+            title = re.search(r"<title[^>]*>(.*?)</title>", text, re.I | re.S)
+            if title:
+                item["title"] = re.sub(r"\s+", " ", title.group(1)).strip()[:100]
+            if path == "/asp/GetRandCount.asp" and re.fullmatch(r"\s*[0-9a-f]{32}\s*", text, re.I):
+                item["classification"] = "rand-count endpoint responds"
+            elif "Waiting..." in text and "top.location.replace" in text:
+                item["classification"] = "generic redirect page; endpoint not confirmed"
+            elif path == "/" and ("txt_Username" in text or "login.cgi" in text):
+                item["classification"] = "Huawei login page"
+            elif response_content_is_html(item["content_type"]):
+                item["classification"] = "HTML response; API/data not confirmed"
+            else:
+                item["classification"] = "response received; inspect before use"
+        except urllib.error.HTTPError as exc:
+            item["status"] = exc.code
+            item["classification"] = "HTTP error response"
+        except (OSError, TimeoutError, ValueError) as exc:
+            item["classification"] = "request failed: {}".format(type(exc).__name__)
+        results.append(item)
+    return {
+        "base_url": base,
+        "authenticated": False,
+        "results": results,
+        "note": "Unauthenticated GET checks only. No credentials, cookies, POST requests, or configuration changes were sent."
+    }
+
 def json_response(handler: BaseHTTPRequestHandler, status: int, data: object) -> None:
     body = json.dumps(data, ensure_ascii=False).encode()
     handler.send_response(status)
@@ -185,7 +242,7 @@ button.danger{background:#b83b43}table{width:100%;border-collapse:collapse}td,th
 <section><h2>Router metrics</h2><div class="grid" id="metrics"></div></section>
 <section><h2>Connected devices</h2><div id="clients"></div></section>
 <section><h2>Controls</h2><p>Reboot interrupts connectivity. Use only when intended.</p>
-<button onclick="action('refresh')">Refresh now</button><button onclick="runDiagnostics()">Check protocols & read-only commands</button><button onclick="action('led_on')">Diagnostic LED on</button><button onclick="action('led_off')">Diagnostic LED off</button><button class="danger" onclick="reboot()">Reboot router</button>
+<button onclick="action('refresh')">Refresh now</button><button onclick="runDiagnostics()">Check protocols & read-only commands</button><button onclick="runHttpDiagnostics()">Inspect HTTP management (read-only)</button><button onclick="action('led_on')">Diagnostic LED on</button><button onclick="action('led_off')">Diagnostic LED off</button><button class="danger" onclick="reboot()">Reboot router</button>
 <p id="notice"></p><div id="diagnostics"></div></section>
 <script>
 const labels={external_ip:'External IPv4',cpu_percent:'CPU usage',memory_percent:'Memory usage',rx_dbm:'Optical Rx',tx_dbm:'Optical Tx',optical_temperature_c:'Optical temperature',optical_voltage:'Optical voltage'};
@@ -210,6 +267,18 @@ async function runDiagnostics(){
    '<h3>System information</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+escapeHtml(d.sysinfo||'No system information captured yet.')+'</pre>';
  }catch(e){box.textContent='Diagnostics failed: '+e}
 }
+
+async function runHttpDiagnostics(){
+ const box=document.getElementById('diagnostics');box.textContent='Inspecting HTTP management endpoints with read-only GET requests…';
+ try{
+  const r=await fetch('api/http-diagnostics',{cache:'no-store'});const d=await r.json();
+  if(!r.ok){box.textContent=d.error||'HTTP diagnostics failed';return}
+  box.innerHTML='<h3>HTTP management discovery</h3><p class="muted">'+escapeHtml(d.note)+'</p><table><thead><tr><th>Path</th><th>Status</th><th>Classification</th><th>Response hash</th></tr></thead><tbody>'+
+   d.results.map(p=>'<tr><td>'+escapeHtml(p.path)+'</td><td>'+escapeHtml(String(p.status??'—'))+'</td><td>'+escapeHtml(p.classification)+(p.same_as?' (same as '+escapeHtml(p.same_as)+')':'')+'</td><td><code>'+escapeHtml((p.sha256||'').slice(0,16))+'</code></td></tr>').join('')+
+   '</tbody></table><p class="muted">Unauthenticated only. Admin-only functions are not tested until the exact login flow is verified.</p>';
+ }catch(e){box.textContent='HTTP diagnostics failed: '+e}
+}
+
 function reboot(){if(confirm('Reboot the router now? Internet access will be interrupted.'))action('reboot')}
 refresh();setInterval(refresh,15000);
 </script></body></html>"""
@@ -229,6 +298,19 @@ class Handler(BaseHTTPRequestHandler):
             with STATE_LOCK:
                 data = {k: v for k, v in STATE.items() if k != "raw"}
             return json_response(self, 200, data)
+        if path == "/api/http-diagnostics":
+            cfg = get_options()
+            host = str(cfg.get("host", "")).strip()
+            if not host:
+                return json_response(self, 400, {"error": "Set the router host in add-on options first."})
+            if not bool(cfg.get("http_enabled", True)):
+                return json_response(self, 403, {"error": "HTTP diagnostics are disabled in add-on options."})
+            try:
+                result = http_readonly_probe(host, int(cfg.get("http_port", 80)))
+            except Exception as exc:
+                LOG.warning("HTTP diagnostics failed: %s", exc)
+                return json_response(self, 502, {"error": "HTTP probe failed: " + type(exc).__name__})
+            return json_response(self, 200, result)
         if path == "/api/diagnostics":
             cfg = get_options()
             host = str(cfg.get("host", "")).strip()
