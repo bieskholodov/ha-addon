@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import re
+import socket
 import threading
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -175,8 +176,8 @@ button.danger{background:#b83b43}table{width:100%;border-collapse:collapse}td,th
 <section><h2>Router metrics</h2><div class="grid" id="metrics"></div></section>
 <section><h2>Connected devices</h2><div id="clients"></div></section>
 <section><h2>Controls</h2><p>Reboot interrupts connectivity. Use only when intended.</p>
-<button onclick="action('refresh')">Refresh now</button><button onclick="action('led_on')">Diagnostic LED on</button><button onclick="action('led_off')">Diagnostic LED off</button><button class="danger" onclick="reboot()">Reboot router</button>
-<p id="notice"></p></section>
+<button onclick="action('refresh')">Refresh now</button><button onclick="runDiagnostics()">Check protocols & read-only commands</button><button onclick="action('led_on')">Diagnostic LED on</button><button onclick="action('led_off')">Diagnostic LED off</button><button class="danger" onclick="reboot()">Reboot router</button>
+<p id="notice"></p><div id="diagnostics"></div></section>
 <script>
 const labels={external_ip:'External IPv4',cpu_percent:'CPU usage',memory_percent:'Memory usage',rx_dbm:'Optical Rx',tx_dbm:'Optical Tx',optical_temperature_c:'Optical temperature',optical_voltage:'Optical voltage'};
 const units={cpu_percent:'%',memory_percent:'%',rx_dbm:' dBm',tx_dbm:' dBm',optical_temperature_c:' °C',optical_voltage:' V'};
@@ -188,6 +189,18 @@ document.getElementById('clients').innerHTML=d.clients.length?'<table><thead><tr
 }catch(e){document.getElementById('status').textContent='App API unavailable: '+e} }
 function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 async function action(name){let n=document.getElementById('notice');n.textContent='Sending command…';try{let r=await fetch('api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:name})});let d=await r.json();n.textContent=d.message||d.error||'Done';if(name==='refresh')setTimeout(refresh,1000)}catch(e){n.textContent='Action failed: '+e}}
+async function runDiagnostics(){
+ const box=document.getElementById('diagnostics');box.textContent='Checking standard management ports and last read-only command results…';
+ try{
+  const r=await fetch('api/diagnostics',{cache:'no-store'});const d=await r.json();
+  if(!r.ok){box.textContent=d.error||'Diagnostics failed';return}
+  box.innerHTML='<h3>Protocol checks</h3><table><thead><tr><th>Protocol</th><th>Port</th><th>Result</th></tr></thead><tbody>'+
+   d.protocols.map(p=>'<tr><td>'+escapeHtml(p.name)+'</td><td>'+p.port+'</td><td class="'+(p.reachable?'ok':'muted')+'">'+escapeHtml(p.detail)+'</td></tr>').join('')+
+   '</tbody></table><p class="muted">'+escapeHtml(d.note)+'</p><h3>Read-only command evidence</h3>'+
+   d.read_only_commands.map(c=>'<details><summary>'+escapeHtml(c.command)+' — '+(c.observed?'output captured':'no output')+'</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+escapeHtml(c.excerpt)+'</pre></details>').join('')+
+   '<h3>System information</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+escapeHtml(d.sysinfo||'No system information captured yet.')+'</pre>';
+ }catch(e){box.textContent='Diagnostics failed: '+e}
+}
 function reboot(){if(confirm('Reboot the router now? Internet access will be interrupted.'))action('reboot')}
 refresh();setInterval(refresh,15000);
 </script></body></html>"""
@@ -207,6 +220,43 @@ class Handler(BaseHTTPRequestHandler):
             with STATE_LOCK:
                 data = {k: v for k, v in STATE.items() if k != "raw"}
             return json_response(self, 200, data)
+        if path == "/api/diagnostics":
+            cfg = get_options()
+            host = str(cfg.get("host", "")).strip()
+            if not host:
+                return json_response(self, 400, {"error": "Set the router host in add-on options first."})
+            protocols = []
+            for port, label in ((23, "Telnet"), (22, "SSH"), (80, "HTTP"), (443, "HTTPS")):
+                reachable = False
+                detail = "closed or filtered"
+                try:
+                    with socket.create_connection((host, port), timeout=2):
+                        reachable = True
+                        detail = "TCP port reachable; protocol/authentication not yet verified"
+                except (OSError, TimeoutError):
+                    pass
+                protocols.append({"name": label, "port": port, "reachable": reachable, "detail": detail})
+            with STATE_LOCK:
+                raw = dict(STATE.get("raw", {}))
+                connected = STATE.get("connected", False)
+                updated = STATE.get("last_update")
+            sysinfo = raw.get("sys", "")
+            command_checks = []
+            for key, command in (("sys", "display sysinfo"), ("wan", "display wan layer all"),
+                                 ("optic", "display optic"), ("mac", "display macaddress"),
+                                 ("dhcp", "display dhcp server user all")):
+                output = raw.get(key, "")
+                command_checks.append({
+                    "command": command,
+                    "observed": bool(output.strip()),
+                    "excerpt": output.strip()[-900:] if output.strip() else "No output captured yet; wait for a successful poll."
+                })
+            return json_response(self, 200, {
+                "host": host, "protocols": protocols, "connected": connected,
+                "last_update": updated, "sysinfo": sysinfo.strip()[-2500:],
+                "read_only_commands": command_checks,
+                "note": "Port reachability does not prove the service accepts login or supports configuration changes. No write/configuration commands were executed."
+            })
         if path in ("/", "/index.html"):
             body = PAGE.encode()
             self.send_response(200)
