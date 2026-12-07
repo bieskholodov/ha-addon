@@ -319,7 +319,7 @@ class Handler(BaseHTTPRequestHandler):
                 results = []
                 for command in commands:
                     try:
-                        output = await asyncio.wait_for(telnet_command(command), timeout=12)
+                        output = asyncio.run(asyncio.wait_for(telnet_command(command), timeout=12))
                         normalized = output.lower()
                         failure_markers = ("unknown command", "invalid command", "command not found",
                                            "unrecognized command", "failure:", "error:")
