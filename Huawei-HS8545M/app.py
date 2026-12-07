@@ -310,19 +310,18 @@ class Handler(BaseHTTPRequestHandler):
                     # Firmware, WAN, optical and system status
                     "display version", "display zsp version", "display waninfo all",
                     "display wan layer all", "display sysinfo", "display optic",
-                    "display ddns info", "display pppoe client all",
-                    # Wi-Fi state only; no radio/security changes
+                    "display pppoe client all",
+                    # Wi-Fi queries supported by this firmware's help; no edits
                     "display wifi information", "display wifi associate",
                     "display wifi neighbor", "display wifi multicast",
-                    "get wlan basic", "get wlan enable", "get wlan stats",
-                    "get wlan txpower", "get wlan wps", "get wlan associated",
-                    # DHCP and DNS
+                    "display wifi pa type", "display wifichip", "display wlanmac",
+                    "get wlan txpower",
+                    # DHCP and DNS; avoid known unsupported interface query
                     "display dhcp server pool all", "display dhcp server static",
                     "display dhcp server user all", "display dhcp client all",
-                    "display dhcp client6 all", "display dns proxy info",
-                    "display dnsserver static domain",
+                    "display dhcp client6 all", "display dnsserver static domain",
                     # Routes, neighbors, interfaces and connection table
-                    "display ip route", "display ip neigh", "display dynamic route",
+                    "display ip route", "display ip neigh",
                     "ip route", "ip neigh", "ip -6 route", "ip -6 neigh",
                     "ip rule", "ip -6 rule", "ifconfig", "netstat -na",
                     "get ip conntrack", "get mac agingtime",
@@ -331,8 +330,8 @@ class Handler(BaseHTTPRequestHandler):
                     "display iptables nat", "display iptables mangle",
                     "display iptables raw", "display ip6tables filter",
                     "display connection all",
-                    # LAN and hardware statistics
-                    "display port statistics", "display lanmac",
+                    # Firmware help lists this spelling (not "display port statistics")
+                    "display portstatistics", "display lanmac",
                     "display lanport workmode", "display macaddress",
                 ]
                 results = []
