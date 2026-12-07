@@ -198,16 +198,18 @@ def handle_post(handler, path: str, payload: dict) -> bool:
                 "safelogin.js" not in protected_lower and
                 "wan_list_info.asp" in protected_lower
             )
-            authenticated = bool(index_shell and firmware_menu and heartbeat_ok and protected_page_ok)
-            session_state = "authenticated" if authenticated else "unconfirmed"
-            # Keep cookies in memory for diagnosis, but never claim success from a placeholder.
+            session_accessible = bool(index_shell and firmware_menu and heartbeat_ok and protected_page_ok)
+            # These firmware endpoints may return templates/helper scripts without login.
+            # Do not call that authenticated until live data is independently recognized.
+            session_state = "session_accessible_data_unverified" if session_accessible else "unconfirmed"
             with _LOCK:
                 _SESSIONS[configured_host] = (opener, session_state)
-            if authenticated:
-                LOG.info("HTTP diagnostic login confirmed for configured router host (username omitted)")
+            if session_accessible:
+                LOG.info("HTTP diagnostic pages accessible; live router data remains unverified")
                 _json(handler, 200, {
-                    "ok": True, "authenticated": True, "state": session_state,
-                    "message": "Router session confirmed by the HS8545M navigation frame, heartbeat, and protected WAN page. Live WAN values are not yet independently validated. Credentials were not saved; only session cookies remain in memory.",
+                    "ok": True, "authenticated": False, "session_accessible": True,
+                    "live_data_confirmed": False, "state": session_state,
+                    "message": "HS8545M navigation, heartbeat, and WAN page are accessible, but these may be templates available without authentication. Authentication and live WAN values are NOT confirmed. Run the read-only probes and inspect live-value evidence. Credentials were not saved; only session cookies remain in memory.",
                     "check_http_status": check_status, "check_content_type": check_type,
                     "check_path": urllib.parse.urlparse(check_url).path,
                     "frame_http_status": frame_status,
@@ -220,8 +222,9 @@ def handle_post(handler, path: str, payload: dict) -> bool:
             else:
                 LOG.info("HTTP diagnostic login unconfirmed for configured router host; cookies retained in memory")
                 _json(handler, 200, {
-                    "ok": False, "authenticated": False, "state": session_state,
-                    "message": "Login POST completed, but authentication is NOT confirmed: the check page was a waiting/placeholder page, a login form, or lacked management-data markers. Run the read-only probes to diagnose the firmware response.",
+                    "ok": False, "authenticated": False, "session_accessible": False,
+                    "live_data_confirmed": False, "state": session_state,
+                    "message": "Login POST completed, but management-page access is not confirmed: a waiting/placeholder page, login form, or missing firmware markers was detected. Run the read-only probes to diagnose the firmware response.",
                     "login_http_status": status, "check_http_status": check_status,
                     "check_content_type": check_type,
                     "check_path": urllib.parse.urlparse(check_url).path,
@@ -247,6 +250,8 @@ def handle_post(handler, path: str, payload: dict) -> bool:
         return True
     opener, _ = session
     results = []
+    protected_login_redirect = False
+    live_value_evidence = []
     for route in PATHS:
         try:
             status, content_type, body, final_url = _request(
@@ -295,6 +300,18 @@ def handle_post(handler, path: str, payload: dict) -> bool:
                 classification = "unverified_content_signals_only"
             else:
                 classification = "unknown_content"
+            if route_path in ("/html/bbsp/waninfo/waninfo.asp", "/html/amp/wlaninfo/wlaninfo.asp") and (
+                login_form or "login.css" in lower or "safelogin.js" in lower or waiting
+            ):
+                protected_login_redirect = True
+            # Candidate markers are diagnostic hints only; static templates may contain them.
+            if route_path in ("/html/bbsp/waninfo/waninfo.asp", "/html/bbsp/common/wan_list_info.asp",
+                              "/html/bbsp/common/wanaddressacquire.asp",
+                              "/html/amp/wlaninfo/wlaninfo.asp", "/html/amp/common/wlan_list.asp"):
+                if re.search(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])", text):
+                    live_value_evidence.append({"path": route, "marker": "ipv4_literal_present_not_proof_of_live_value"})
+                if re.search(r"(?i)(?:\bssid\s*=|this\.ssid\s*=|ipaddress\s*=|this\.ipaddress\s*=)", text):
+                    live_value_evidence.append({"path": route, "marker": "data_model_fields_present_not_proof_of_live_value"})
             results.append({
                 "path": route, "http_status": status, "content_type": content_type,
                 "bytes": len(body), "final_path": urllib.parse.urlparse(final_url).path,
@@ -304,10 +321,23 @@ def handle_post(handler, path: str, payload: dict) -> bool:
             })
         except Exception as exc:
             results.append({"path": route, "error": type(exc).__name__})
+    if protected_login_redirect:
+        current_state = "login_required_or_session_expired"
+    elif session[1] == "session_accessible_data_unverified":
+        current_state = "session_accessible_data_unverified"
+    else:
+        current_state = "unconfirmed"
+    with _LOCK:
+        _SESSIONS[configured_host] = (opener, current_state)
     _json(handler, 200, {
         "results": results,
-        "session_state": session[1],
+        "session_state": current_state,
+        "authenticated": False,
+        "live_data_confirmed": False,
+        "session_accessible": current_state == "session_accessible_data_unverified",
+        "protected_login_redirect_detected": protected_login_redirect,
+        "live_value_candidate_markers": live_value_evidence,
         "all_waiting_placeholders": bool(results) and all(item.get("classification") == "waiting_placeholder" for item in results),
-        "note": "GET-only probes. No router configuration or state-changing commands were sent. HTTP 200 is not proof of authentication or useful data; identical Waiting pages are classified as placeholders."
+        "note": "GET-only probes. No router configuration or state-changing commands were sent. This diagnostic does not claim authentication or live data based on HTTP 200, menu scripts, heartbeat value, IP literals, or JavaScript field names. Candidate markers require manual/content-specific validation."
     })
     return True
