@@ -15,6 +15,7 @@ This add-on is a standalone web application for monitoring and carefully adminis
 - CPU/memory usage, optical Rx/Tx, temperature/voltage, and external IPv4 where the firmware output contains the expected fields.
 - Diagnostic LED on/off and router reboot using the commands already validated for this device.
 - Protocol diagnostics for standard management ports: Telnet (23), SSH (22), HTTP (80), and HTTPS (443).
+- Experimental authenticated HTTP discovery page: tests a fixed set of known firmware paths with GET requests only, after a user-initiated login.
 - Read-only command evidence from the most recent successful polling cycle.
 
 ## Connection and security notes
