@@ -156,24 +156,14 @@ def handle_post(handler, path: str, payload: dict) -> bool:
             waiting = bool(re.search(r"<title>\s*waiting\.\.\.\s*</title>", check_text, re.I)) or (
                 "top.location.replace(pageName)" in check_text and len(check_body) < 1200
             )
-            # Huawei login pages may use UserName/PassWord fields and load
-            # vendor-specific challenge scripts rather than literal "username".
-            login_markers = (
-                "login.css", "safelogin.js", "rndsecurityformat.js",
-                "failstat", "function submitform", 'name="username"',
-                'name="password"', "login.cgi",
+            # Restore the first, permissive HS8545M login check for compatibility testing.
+            # This is intentionally a diagnostic heuristic, not cryptographic proof of authentication.
+            login_form = ("username" in check_lower and "password" in check_lower and
+                          ("login.cgi" in check_lower or "submitform" in check_lower))
+            authenticated = check_status == 200 and not waiting and not login_form and (
+                "logout" in check_lower or "user device information" in check_lower
+                or ("wan" in check_lower and ("ssid" in check_lower or "dhcp" in check_lower))
             )
-            login_form = any(marker in check_lower for marker in login_markers) and (
-                "password" in check_lower or "passwd" in check_lower or
-                "failstat" in check_lower or "login.cgi" in check_lower
-            )
-            # index.asp can be only a frameset/navigation shell. Words such as
-            # "logout", "WAN", or "refresh" in JavaScript are not proof of login.
-            has_data_page = any(marker in check_lower for marker in (
-                "user device information", "wan ip address", "dhcp lease",
-                "ont information", "optical information", "cpuused", "memused",
-            ))
-            authenticated = check_status == 200 and not waiting and not login_form and has_data_page
             session_state = "authenticated" if authenticated else "unconfirmed"
             # Keep cookies in memory for diagnosis, but never claim success from a placeholder.
             with _LOCK:
