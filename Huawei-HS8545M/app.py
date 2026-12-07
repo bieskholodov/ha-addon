@@ -306,15 +306,33 @@ class Handler(BaseHTTPRequestHandler):
             if request_path == "/api/read-only-scan":
                 # Every item below is a read-only display/query command from this firmware's help output.
                 commands = [
+                    # Firmware, WAN, optical and system status
                     "display version", "display zsp version", "display waninfo all",
+                    "display wan layer all", "display sysinfo", "display optic",
+                    "display ddns info", "display pppoe client all",
+                    # Wi-Fi state only; no radio/security changes
                     "display wifi information", "display wifi associate",
+                    "display wifi neighbor", "display wifi multicast",
+                    "get wlan basic", "get wlan enable", "get wlan stats",
+                    "get wlan txpower", "get wlan wps", "get wlan associated",
+                    # DHCP and DNS
                     "display dhcp server pool all", "display dhcp server static",
-                    "display dns proxy info", "display dnsserver static domain",
+                    "display dhcp server user all", "display dhcp client all",
+                    "display dhcp client6 all", "display dns proxy info",
+                    "display dnsserver static domain",
+                    # Routes, neighbors, interfaces and connection table
                     "display ip route", "display ip neigh", "display dynamic route",
-                    "display firewall rule", "display iptables filter", "display iptables nat",
-                    "display ip6tables filter", "display connection all",
-                    "display port statistics", "display lanmac", "display lanport workmode",
-                    "ip -6 route", "ip -6 neigh",
+                    "ip route", "ip neigh", "ip -6 route", "ip -6 neigh",
+                    "ip rule", "ip -6 rule", "ifconfig", "netstat -na",
+                    "get ip conntrack", "get mac agingtime",
+                    # Firewall/forwarding visibility only
+                    "display firewall rule", "display iptables filter",
+                    "display iptables nat", "display iptables mangle",
+                    "display iptables raw", "display ip6tables filter",
+                    "display connection all",
+                    # LAN and hardware statistics
+                    "display port statistics", "display lanmac",
+                    "display lanport workmode", "display macaddress",
                 ]
                 results = []
                 for command in commands:
