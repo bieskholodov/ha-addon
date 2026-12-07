@@ -88,7 +88,6 @@ def handle_get(handler, path: str) -> bool:
         return True
     if path != "/api/http-discovery/probe":
         return False
-    host = str(__import__("json").loads("{}").get("host", ""))  # deliberately no query-based target selection
     _json(handler, 400, {"error": "Use the login form first, then submit the read-only probe form."})
     return True
 
