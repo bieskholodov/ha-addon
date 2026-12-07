@@ -12,7 +12,7 @@ This add-on is a standalone web application for monitoring and carefully adminis
 ## Current features
 
 - Read-only polling of system information, WAN information, optical statistics, MAC table, and DHCP user output.
-- Expanded **Scan router capabilities (read-only)** probes for Wi-Fi state, DHCP/DNS, IPv4/IPv6 routes and neighbors, interfaces, connection tracking, firewall tables, DDNS, PPPoE, and LAN port statistics. Unsupported firmware commands are reported individually; the scan never sends configuration changes.
+- Expanded **Scan router capabilities (read-only)** probes using command spellings listed by the HS8545M CLI help: Wi-Fi status/chip/MAC information, DHCP/DNS static-domain information, IPv4/IPv6 routes and neighbors, interfaces, connection tracking, firewall tables, PPPoE, and LAN port statistics. Failed Telnet probes are retried once on a fresh session, with a short pause between commands. Unsupported firmware commands are reported individually; the scan never sends configuration changes.
 - CPU/memory usage, optical Rx/Tx, temperature/voltage, and external IPv4 where the firmware output contains the expected fields.
 - Diagnostic LED on/off and router reboot using the commands already validated for this device.
 - Protocol diagnostics for standard management ports: Telnet (23), SSH (22), HTTP (80), and HTTPS (443).
