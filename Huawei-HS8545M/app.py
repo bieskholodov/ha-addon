@@ -19,7 +19,7 @@ import http_discovery
 LOG = logging.getLogger("huawei_hs8545m")
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 OPTIONS_PATH = Path("/data/options.json")
-STATE: dict = {"connected": False, "last_update": None, "error": "Waiting for first poll", "metrics": {}, "clients": [], "raw": {}}
+STATE: dict = {"connected": False, "last_update": None, "error": "Waiting for first poll", "metrics": {}, "clients": [], "mac_entries": [], "raw": {}}
 STATE_LOCK = threading.Lock()
 STOP = threading.Event()
 COMMANDS = {
@@ -149,9 +149,14 @@ async def collect() -> None:
             "interface": match.group("interface"),
         }
     clients = sorted(clients_by_mac.values(), key=lambda client: (client["interface"], client["ip"], client["mac"]))
+    mac_entries = []
+    for line in outputs["mac"].splitlines():
+        match = MAC_RE.search(line)
+        if match:
+            mac_entries.append({"mac": match.group(0).lower().replace("-", ":"), "detail": line.strip()[:240]})
     with STATE_LOCK:
         STATE.update(connected=True, last_update=datetime.now(timezone.utc).isoformat(),
-                     error=None, metrics=metrics, clients=clients, raw=outputs)
+                     error=None, metrics=metrics, clients=clients, mac_entries=mac_entries, raw=outputs)
 
 
 def worker() -> None:
@@ -189,7 +194,7 @@ button.danger{background:#b83b43}table{width:100%;border-collapse:collapse}td,th
 </style></head><body><header><h1>Huawei HS8545M</h1><p class="muted">Standalone router monitor · no Home Assistant integration required</p>
 <div id="status">Connecting…</div><div class="muted" id="updated"></div></header>
 <section><h2>Router metrics</h2><div class="grid" id="metrics"></div></section>
-<section><h2>Connected devices</h2><div id="clients"></div></section>
+<section><h2>DHCP clients</h2><p class="muted">Lease records only; this is separate from the forwarding table.</p><div id="clients"></div></section><section><h2>MAC forwarding table</h2><p class="muted">Entries can include bridge/ONT infrastructure and are not necessarily end devices.</p><div id="macTable"></div></section>
 <section><h2>HTTP API discovery (read-only)</h2><p class="muted">Enter router credentials only when ready to test. The add-on does not save the password. Requests are sent only to the router host configured above.</p><form id="httpLogin" onsubmit="httpLoginSubmit(event)"><label>Router username <input id="httpUser" autocomplete="username" required maxlength="128"></label> <label>Router password <input id="httpPass" type="password" autocomplete="current-password" required maxlength="256"></label> <button type="submit">Authenticate</button></form><p id="httpStatus" role="status"></p><button onclick="probeHttpApi()">Search read-only HTTP endpoints</button><div id="httpResults"></div></section>\n<section><h2>Controls</h2><p>Reboot interrupts connectivity. Use only when intended.</p>
 <button onclick="action('refresh')">Refresh now</button><button onclick="runDiagnostics()">Check protocols & read-only commands</button><button onclick="action('led_on')">Diagnostic LED on</button><button onclick="action('led_off')">Diagnostic LED off</button><button class="danger" onclick="reboot()">Reboot router</button>
 <p id="notice"></p><div id="diagnostics"></div></section>
@@ -200,7 +205,8 @@ async function refresh(){try{let r=await fetch('api/status',{cache:'no-store'});
 document.getElementById('status').innerHTML=d.connected?'<span class="ok">Connected</span>':'<span class="bad">Disconnected</span> · '+escapeHtml(d.error||'Waiting');
 document.getElementById('updated').textContent='Last poll: '+(d.last_update||'not yet');
 document.getElementById('metrics').innerHTML=Object.entries(labels).map(([k,l])=>'<div class="metric"><div class="muted">'+l+'</div><div class="value">'+(d.metrics[k]===undefined?'—':escapeHtml(String(d.metrics[k])+ (units[k]||'')))+'</div></div>').join('');
-document.getElementById('clients').innerHTML=d.clients.length?'<table><thead><tr><th>Name</th><th>IP address</th><th>Interface</th><th>MAC address</th></tr></thead><tbody>'+d.clients.map(c=>'<tr><td>'+escapeHtml(c.name)+'</td><td>'+escapeHtml(c.ip||'—')+'</td><td>'+escapeHtml(c.interface||'—')+'</td><td>'+escapeHtml(c.mac)+'</td></tr>').join('')+'</tbody></table>':'<p class="muted">No clients detected yet.</p>';
+document.getElementById('clients').innerHTML=d.clients.length?'<table><thead><tr><th>Name</th><th>IP address</th><th>Interface</th><th>MAC address</th></tr></thead><tbody>'+d.clients.map(c=>'<tr><td>'+escapeHtml(c.name)+'</td><td>'+escapeHtml(c.ip||'—')+'</td><td>'+escapeHtml(c.interface||'—')+'</td><td>'+escapeHtml(c.mac)+'</td></tr>').join('')+'</tbody></table>':'<p class="muted">No DHCP client records detected yet.</p>';
+document.getElementById('macTable').innerHTML=d.mac_entries&&d.mac_entries.length?'<table><thead><tr><th>MAC address</th><th>Router table row</th></tr></thead><tbody>'+d.mac_entries.map(m=>'<tr><td>'+escapeHtml(m.mac)+'</td><td>'+escapeHtml(m.detail)+'</td></tr>').join('')+'</tbody></table>':'<p class="muted">No MAC table rows detected yet.</p>';
 }catch(e){document.getElementById('status').textContent='App API unavailable: '+e} }
 function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 async function action(name){let n=document.getElementById('notice');n.textContent='Sending command…';try{let r=await fetch('api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:name})});let d=await r.json();n.textContent=d.message||d.error||'Done';if(name==='refresh')setTimeout(refresh,1000)}catch(e){n.textContent='Action failed: '+e}}
