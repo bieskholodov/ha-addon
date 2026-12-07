@@ -30,6 +30,10 @@ COMMANDS = {
 }
 PATTERNS = {
     "external_ip": re.compile(r"(?:TABLE_OF_IPV4IF|TABLE_OF_WAN_IPV4_ADDR)\s*#####.*?Address\s+((?:\d{1,3}\.){3}\d{1,3})", re.I | re.S),
+    "default_gateway": re.compile(r"DefaultGW\s+((?:\d{1,3}\.){3}\d{1,3})", re.I),
+    "primary_dns": re.compile(r"PriDns\s+((?:\d{1,3}\.){3}\d{1,3})", re.I),
+    "secondary_dns": re.compile(r"SecondaryDns\s+((?:\d{1,3}\.){3}\d{1,3})", re.I),
+    "dhcp_total": re.compile(r"Total:\s*(\d+)", re.I),
     "cpu_percent": re.compile(r"CpuUsed\s*=\s*(\d+)\s*Percent", re.I),
     "memory_percent": re.compile(r"MemUsed\s*=\s*(\d+)\s*Percent", re.I),
     "rx_dbm": re.compile(r"RxPower\s*:\s*(-?\d+(?:\.\d+)?)", re.I),
@@ -108,7 +112,7 @@ async def collect() -> None:
                          ("optic", "display optic"), ("mac", "display macaddress"),
                          ("dhcp", "display dhcp server user all")):
         outputs[key] = await telnet_command(command)
-    combined = "\n".join(outputs[k] for k in ("sys", "wan", "optic"))
+    combined = "\n".join(outputs[k] for k in ("sys", "wan", "optic", "dhcp"))
     metrics = {}
     for name, pattern in PATTERNS.items():
         match = pattern.search(combined)
@@ -190,7 +194,7 @@ button.danger{background:#b83b43}table{width:100%;border-collapse:collapse}td,th
 <button onclick="action('refresh')">Refresh now</button><button onclick="runDiagnostics()">Check protocols & read-only commands</button><button onclick="action('led_on')">Diagnostic LED on</button><button onclick="action('led_off')">Diagnostic LED off</button><button class="danger" onclick="reboot()">Reboot router</button>
 <p id="notice"></p><div id="diagnostics"></div></section>
 <script>
-const labels={external_ip:'External IPv4',cpu_percent:'CPU usage',memory_percent:'Memory usage',rx_dbm:'Optical Rx',tx_dbm:'Optical Tx',optical_temperature_c:'Optical temperature',optical_voltage:'Optical voltage'};
+const labels={external_ip:'External IPv4',default_gateway:'Default gateway',primary_dns:'Primary DNS',secondary_dns:'Secondary DNS',dhcp_total:'DHCP lease total',cpu_percent:'CPU usage',memory_percent:'Memory usage',rx_dbm:'Optical Rx',tx_dbm:'Optical Tx',optical_temperature_c:'Optical temperature',optical_voltage:'Optical voltage'};
 const units={cpu_percent:'%',memory_percent:'%',rx_dbm:' dBm',tx_dbm:' dBm',optical_temperature_c:' °C',optical_voltage:' V'};
 async function refresh(){try{let r=await fetch('api/status',{cache:'no-store'});let d=await r.json();
 document.getElementById('status').innerHTML=d.connected?'<span class="ok">Connected</span>':'<span class="bad">Disconnected</span> · '+escapeHtml(d.error||'Waiting');
