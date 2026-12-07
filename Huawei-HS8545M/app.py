@@ -14,6 +14,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
+import http_discovery
+
 LOG = logging.getLogger("huawei_hs8545m")
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 OPTIONS_PATH = Path("/data/options.json")
@@ -184,7 +186,7 @@ button.danger{background:#b83b43}table{width:100%;border-collapse:collapse}td,th
 <div id="status">Connecting…</div><div class="muted" id="updated"></div></header>
 <section><h2>Router metrics</h2><div class="grid" id="metrics"></div></section>
 <section><h2>Connected devices</h2><div id="clients"></div></section>
-<section><h2>Controls</h2><p>Reboot interrupts connectivity. Use only when intended.</p>
+<section><h2>HTTP API discovery (read-only)</h2><p class="muted">Enter router credentials only when ready to test. The add-on does not save the password. Requests are sent only to the router host configured above.</p><form id="httpLogin" onsubmit="httpLoginSubmit(event)"><label>Router username <input id="httpUser" autocomplete="username" required maxlength="128"></label> <label>Router password <input id="httpPass" type="password" autocomplete="current-password" required maxlength="256"></label> <button type="submit">Authenticate</button></form><p id="httpStatus" role="status"></p><button onclick="probeHttpApi()">Search read-only HTTP endpoints</button><div id="httpResults"></div></section>\n<section><h2>Controls</h2><p>Reboot interrupts connectivity. Use only when intended.</p>
 <button onclick="action('refresh')">Refresh now</button><button onclick="runDiagnostics()">Check protocols & read-only commands</button><button onclick="action('led_on')">Diagnostic LED on</button><button onclick="action('led_off')">Diagnostic LED off</button><button class="danger" onclick="reboot()">Reboot router</button>
 <p id="notice"></p><div id="diagnostics"></div></section>
 <script>
@@ -210,6 +212,8 @@ async function runDiagnostics(){
    '<h3>System information</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+escapeHtml(d.sysinfo||'No system information captured yet.')+'</pre>';
  }catch(e){box.textContent='Diagnostics failed: '+e}
 }
+async function httpLoginSubmit(event){event.preventDefault();const box=document.getElementById('httpStatus');box.textContent='Authenticating…';try{const r=await fetch('api/http-discovery/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:document.getElementById('httpUser').value,password:document.getElementById('httpPass').value})});const d=await r.json();box.textContent=d.message||d.error||'No details';box.className=r.ok?'ok':'bad';document.getElementById('httpPass').value='';}catch(e){box.textContent='Login request failed: '+e;box.className='bad';}}
+async function probeHttpApi(){const box=document.getElementById('httpResults');box.textContent='Searching known read-only paths…';try{const r=await fetch('api/http-discovery/probe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({})});const d=await r.json();if(!r.ok){box.textContent=d.error||'Probe failed';return;}box.innerHTML='<p class="muted">'+escapeHtml(d.note||'')+'</p>'+d.results.map(x=>'<details open><summary>'+escapeHtml(x.path)+' — HTTP '+(x.http_status===undefined?'—':x.http_status)+' · '+escapeHtml(x.content_type||x.error||'')+' · '+(x.bytes||0)+' bytes</summary><p>Signals: '+escapeHtml((x.signals||[]).join(', ')||'none')+(x.looks_like_waiting_page?' · possible waiting/placeholder page':'')+'</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+escapeHtml(x.excerpt||x.error||'')+'</pre></details>').join('');}catch(e){box.textContent='Probe failed: '+e;}}
 function reboot(){if(confirm('Reboot the router now? Internet access will be interrupted.'))action('reboot')}
 refresh();setInterval(refresh,15000);
 </script></body></html>"""
@@ -223,6 +227,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         path = urlparse(self.path).path
+        if http_discovery.handle_get(self, path):
+            return
         if path == "/health":
             return json_response(self, 200, {"ok": True})
         if path == "/api/status":
@@ -277,11 +283,13 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
 
     def do_POST(self) -> None:
-        if urlparse(self.path).path != "/api/action":
+        if urlparse(self.path).path not in ("/api/action", "/api/http-discovery/login", "/api/http-discovery/probe"):
             return self.send_error(404)
         try:
-            length = min(int(self.headers.get("Content-Length", "0")), 4096)
+            length = min(int(self.headers.get("Content-Length", "0")), 8192)
             payload = json.loads(self.rfile.read(length))
+            if http_discovery.handle_post(self, urlparse(self.path).path, payload):
+                return
             action_name = payload.get("action")
             if action_name not in COMMANDS:
                 return json_response(self, 400, {"error": "Unsupported action"})
