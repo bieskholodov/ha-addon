@@ -283,7 +283,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
 
     def do_POST(self) -> None:
-        if urlparse(self.path).path != "/api/action":
+        if urlparse(self.path).path not in ("/api/action", "/api/http-discovery/login", "/api/http-discovery/probe"):
             return self.send_error(404)
         try:
             length = min(int(self.headers.get("Content-Length", "0")), 8192)
