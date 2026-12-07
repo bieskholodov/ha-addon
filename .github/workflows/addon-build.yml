@@ -6,11 +6,13 @@ on:
     paths:
       - "Amnezia/**"
       - "IDC-IPTV-Editor/**"
+      - "Huawei-HS8545M/**"
       - ".github/workflows/addon-build.yml"
   pull_request:
     paths:
       - "Amnezia/**"
       - "IDC-IPTV-Editor/**"
+      - "Huawei-HS8545M/**"
       - ".github/workflows/addon-build.yml"
   workflow_dispatch:
 
@@ -22,15 +24,20 @@ jobs:
       - name: Validate Amnezia shell syntax
         run: sh -n Amnezia/run.sh
       - name: Validate Python syntax
-        run: python -m py_compile IDC-IPTV-Editor/app.py
-      - name: Validate add-on configuration YAML
+        run: |
+          python -m py_compile IDC-IPTV-Editor/app.py
+          python -m py_compile Huawei-HS8545M/app.py
+      - name: Validate add-on configuration YAML and JSON
         run: |
           python - <<'PY'
+          import json
           import yaml
-          for path, slug in [
+          configs = [
               ("Amnezia/config.yaml", "amnezia_wg_easy"),
               ("IDC-IPTV-Editor/config.yaml", "idc_iptv_editor"),
-          ]:
+              ("Huawei-HS8545M/config.yaml", "huawei_hs8545m"),
+          ]
+          for path, slug in configs:
               with open(path, encoding="utf-8") as f:
                   cfg = yaml.safe_load(f)
               assert cfg["slug"] == slug, (path, cfg.get("slug"))
@@ -40,8 +47,17 @@ jobs:
           with open("IDC-IPTV-Editor/build.yaml", encoding="utf-8") as f:
               build = yaml.safe_load(f)
           assert {"amd64", "aarch64"} <= set(build["build_from"])
+          with open("Huawei-HS8545M/config.yaml", encoding="utf-8") as f:
+              cfg = yaml.safe_load(f)
+          assert cfg["ingress"] and cfg["ingress_port"] == 8097
+          assert {"host", "port", "username", "password"} <= set(cfg["schema"])
+          with open("Huawei-HS8545M/build.yaml", encoding="utf-8") as f:
+              build = yaml.safe_load(f)
+          assert {"amd64", "aarch64"} <= set(build["build_from"])
           PY
       - name: Build IDC IPTV Editor container
         run: docker build --pull -t idc-iptv-editor:test IDC-IPTV-Editor
+      - name: Build Huawei HS8545M container
+        run: docker build --pull -t huawei-hs8545m:test Huawei-HS8545M
       - name: Build Amnezia container
         run: docker build --pull -t amneziawg-easy-addon:test Amnezia

@@ -1,0 +1,33 @@
+name: "Huawei HS8545M"
+version: "1.0.0"
+slug: "huawei_hs8545m"
+description: "Standalone Huawei HS8545M router monitor and control web application"
+url: "https://github.com/bieskholodov/ha-addon/tree/main/Huawei-HS8545M"
+init: false
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8097
+panel_icon: mdi:router-wireless
+panel_title: Huawei Router
+ports:
+  8097/tcp: null
+ports_description:
+  8097/tcp: "Standalone web interface (optional direct access)"
+options:
+  host: ""
+  port: 23
+  username: ""
+  password: ""
+  scan_interval: 60
+  command_timeout: 8
+schema:
+  host: str
+  port: int(1,65535)
+  username: str
+  password: password
+  scan_interval: int(30,3600)
+  command_timeout: int(3,30)
