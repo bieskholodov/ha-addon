@@ -124,9 +124,9 @@ async def collect() -> None:
     clients_by_mac = {}
     dhcp = outputs["dhcp"]
     lease_re = re.compile(
-        r"(?P<index>\\d+)\\s+(?P<interface>SSID\\d+|LAN\\d+)\\s+"
-        r"(?P<ip>(?:\\d{1,3}\\.){3}\\d{1,3})\\s+"
-        r"(?P<hostname>\\S+)\\s+"
+        r"(?P<index>\d+)\s+(?P<interface>SSID\d+|LAN\d+)\s+"
+        r"(?P<ip>(?:\d{1,3}\.){3}\d{1,3})\s+"
+        r"(?P<hostname>\S+)\s+"
         r"(?P<mac>(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2})",
         re.I,
     )
