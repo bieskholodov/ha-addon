@@ -15,13 +15,14 @@ This add-on is a standalone web application for monitoring and carefully adminis
 - CPU/memory usage, optical Rx/Tx, temperature/voltage, and external IPv4 where the firmware output contains the expected fields.
 - Diagnostic LED on/off and router reboot using the commands already validated for this device.
 - Protocol diagnostics for standard management ports: Telnet (23), SSH (22), HTTP (80), and HTTPS (443).
+- Read-only HTTP endpoint discovery for the root page, login page, random-count endpoint, and two observed CGI paths; reports response hashes and identifies repeated generic redirect pages.
 - Read-only command evidence from the most recent successful polling cycle.
 
 ## Connection and security notes
 
 - The add-on currently uses Telnet for CLI access. Telnet is unencrypted; keep it restricted to the trusted home LAN or an authenticated VPN.
 - The diagnostics page checks TCP port reachability only. An open port does not prove that authentication works or that a configuration feature is supported.
-- SSH, HTTP-based management, Wi-Fi changes, device blocking, DHCP/DNS edits, and other configuration writes must be verified against the exact router firmware before being enabled in this app.
+- Authenticated HTTP management is not yet enabled. The discovery check sends only unauthenticated GET requests; it does not submit credentials or change router state. The exact Huawei login handshake and firmware-supported read/write endpoints must be verified before adding telecomadmin sessions, Wi-Fi changes, device blocking, DHCP/DNS edits, or other configuration writes.
 - Do not expose Telnet or the add-on's direct web port to the public internet. Prefer Home Assistant Ingress on the local network and access over a VPN for remote use.
 - Do not run unverified CLI commands or factory-reset operations. Keep router credentials private.
 
@@ -32,6 +33,8 @@ This add-on is a standalone web application for monitoring and carefully adminis
 - `username` / `password`: router credentials.
 - `scan_interval`: polling interval in seconds.
 - `command_timeout`: CLI command timeout in seconds.
+- `http_enabled`: enables the read-only HTTP discovery button (default `true`).
+- `http_port`: router HTTP port (default `80`).
 
 ## Firmware differences
 
