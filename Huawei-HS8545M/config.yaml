@@ -1,5 +1,5 @@
 name: "Huawei HS8545M"
-version: "1.0.2"
+version: "1.0.3"
 slug: "huawei_hs8545m"
 description: "Standalone Huawei HS8545M router monitor and control web application"
 url: "https://github.com/bieskholodov/ha-addon/tree/main/Huawei-HS8545M"
@@ -24,6 +24,8 @@ options:
   password: ""
   scan_interval: 60
   command_timeout: 8
+  http_enabled: true
+  http_port: 80
 schema:
   host: str
   port: int(1,65535)
@@ -31,3 +33,5 @@ schema:
   password: password
   scan_interval: int(30,3600)
   command_timeout: int(3,30)
+  http_enabled: bool
+  http_port: int(1,65535)
