@@ -1,5 +1,5 @@
 name: "Huawei HS8545M"
-version: "1.0.9"
+version: "1.1.0"
 slug: "huawei_hs8545m"
 description: "Standalone Huawei HS8545M router monitor and control web application"
 url: "https://github.com/bieskholodov/ha-addon/tree/main/Huawei-HS8545M"
