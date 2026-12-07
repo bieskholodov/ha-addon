@@ -15,7 +15,7 @@ This add-on is a standalone web application for monitoring and carefully adminis
 - CPU/memory usage, optical Rx/Tx, temperature/voltage, and external IPv4 where the firmware output contains the expected fields.
 - Diagnostic LED on/off and router reboot using the commands already validated for this device.
 - Protocol diagnostics for standard management ports: Telnet (23), SSH (22), HTTP (80), and HTTPS (443).
-- Experimental authenticated HTTP discovery page: tests a fixed set of known firmware paths with GET requests only, after a user-initiated login.
+- Experimental HTTP session diagnostics: performs a user-initiated login attempt, keeps cookies in memory only, and probes a fixed set of known paths with GET requests only. Results distinguish waiting placeholders, probable login pages/session expiry, HTTP errors, and possible management content. A successful POST or HTTP 200 is not treated as proof of authentication.
 - Read-only command evidence from the most recent successful polling cycle.
 
 ## Connection and security notes
