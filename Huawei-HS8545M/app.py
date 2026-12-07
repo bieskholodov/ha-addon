@@ -119,21 +119,30 @@ async def collect() -> None:
                 metrics[name] = int(number) if number.is_integer() else number
             except ValueError:
                 metrics[name] = value
-    clients = []
+    # Only DHCP lease records represent clients. The MAC table also contains
+    # bridge/ONT interfaces and must not be merged into the client list.
+    clients_by_mac = {}
     dhcp = outputs["dhcp"]
-    mac_output = outputs["mac"]
-    for mac in sorted({m.lower().replace("-", ":") for m in MAC_RE.findall(mac_output + "\n" + dhcp)}):
+    lease_re = re.compile(
+        r"(?P<index>\d+)\s+(?P<interface>SSID\d+|LAN\d+)\s+"
+        r"(?P<ip>(?:\d{1,3}\.){3}\d{1,3})\s+"
+        r"(?P<hostname>\S+)\s+"
+        r"(?P<mac>(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2})",
+        re.I,
+    )
+    for match in lease_re.finditer(dhcp):
+        mac = match.group("mac").lower().replace("-", ":")
         compact = mac.replace(":", "")
-        if compact == "000000000000" or compact == "ffffffffffff" or int(compact[:2], 16) & 1:
+        if compact in ("000000000000", "ffffffffffff") or int(compact[:2], 16) & 1:
             continue
-        name = None
-        for line in dhcp.splitlines():
-            if mac.replace(":", "").lower() in line.lower().replace(":", "").replace("-", ""):
-                parts = line.split()
-                if len(parts) >= 2 and parts[1] not in ("--", "-"):
-                    name = parts[1]
-                    break
-        clients.append({"mac": mac, "name": name or mac.upper()})
+        hostname = match.group("hostname")
+        clients_by_mac[mac] = {
+            "mac": mac,
+            "name": hostname if hostname not in ("--", "-") else mac.upper(),
+            "ip": match.group("ip"),
+            "interface": match.group("interface"),
+        }
+    clients = sorted(clients_by_mac.values(), key=lambda client: (client["interface"], client["ip"], client["mac"]))
     with STATE_LOCK:
         STATE.update(connected=True, last_update=datetime.now(timezone.utc).isoformat(),
                      error=None, metrics=metrics, clients=clients, raw=outputs)
@@ -185,7 +194,7 @@ async function refresh(){try{let r=await fetch('api/status',{cache:'no-store'});
 document.getElementById('status').innerHTML=d.connected?'<span class="ok">Connected</span>':'<span class="bad">Disconnected</span> · '+escapeHtml(d.error||'Waiting');
 document.getElementById('updated').textContent='Last poll: '+(d.last_update||'not yet');
 document.getElementById('metrics').innerHTML=Object.entries(labels).map(([k,l])=>'<div class="metric"><div class="muted">'+l+'</div><div class="value">'+(d.metrics[k]===undefined?'—':escapeHtml(String(d.metrics[k])+ (units[k]||'')))+'</div></div>').join('');
-document.getElementById('clients').innerHTML=d.clients.length?'<table><thead><tr><th>Name</th><th>MAC address</th></tr></thead><tbody>'+d.clients.map(c=>'<tr><td>'+escapeHtml(c.name)+'</td><td>'+escapeHtml(c.mac)+'</td></tr>').join('')+'</tbody></table>':'<p class="muted">No clients detected yet.</p>';
+document.getElementById('clients').innerHTML=d.clients.length?'<table><thead><tr><th>Name</th><th>IP address</th><th>Interface</th><th>MAC address</th></tr></thead><tbody>'+d.clients.map(c=>'<tr><td>'+escapeHtml(c.name)+'</td><td>'+escapeHtml(c.ip||'—')+'</td><td>'+escapeHtml(c.interface||'—')+'</td><td>'+escapeHtml(c.mac)+'</td></tr>').join('')+'</tbody></table>':'<p class="muted">No clients detected yet.</p>';
 }catch(e){document.getElementById('status').textContent='App API unavailable: '+e} }
 function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 async function action(name){let n=document.getElementById('notice');n.textContent='Sending command…';try{let r=await fetch('api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:name})});let d=await r.json();n.textContent=d.message||d.error||'Done';if(name==='refresh')setTimeout(refresh,1000)}catch(e){n.textContent='Action failed: '+e}}
