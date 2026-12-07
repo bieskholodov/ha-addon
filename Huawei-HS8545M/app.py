@@ -335,16 +335,44 @@ class Handler(BaseHTTPRequestHandler):
                     "display lanport workmode", "display macaddress",
                 ]
                 results = []
+                async def run_scan_command(command: str) -> tuple[str, str | None]:
+                    # A rejected/slow CLI query can reset a Telnet session. Each
+                    # attempt opens a fresh connection; retry once after a short pause.
+                    last_error = ""
+                    for attempt in range(2):
+                        try:
+                            output = await asyncio.wait_for(telnet_command(command), timeout=12)
+                            return output, ""
+                        except Exception as exc:
+                            last_error = type(exc).__name__ + ": " + str(exc)
+                            if attempt == 0:
+                                await asyncio.sleep(1)
+                    return "", last_error
+
                 for command in commands:
-                    try:
-                        output = asyncio.run(asyncio.wait_for(telnet_command(command), timeout=12))
-                        normalized = output.lower()
-                        failure_markers = ("unknown command", "invalid command", "command not found",
-                                           "unrecognized command", "failure:", "error:")
-                        failed = any(marker in normalized for marker in failure_markers)
-                        results.append({"command": command, "status": "command rejected/unsupported" if failed else ("response received" if output.strip() else "empty response"), "output": output[-5000:]})
-                    except Exception as exc:
-                        results.append({"command": command, "status": "no response", "error": type(exc).__name__ + ": " + str(exc)})
+                    output, scan_error = asyncio.run(run_scan_command(command))
+                    normalized = output.lower()
+                    failure_markers = (
+                        "unknown command", "invalid command", "command not found",
+                        "unrecognized command", "failure:", "error:",
+                        "input para is not right",
+                    )
+                    failed = any(marker in normalized for marker in failure_markers)
+                    if scan_error:
+                        results.append({
+                            "command": command,
+                            "status": "no response after retry",
+                            "error": scan_error,
+                            "output": output[-5000:],
+                        })
+                    else:
+                        results.append({
+                            "command": command,
+                            "status": "command rejected/unsupported" if failed else ("response received" if output.strip() else "empty response"),
+                            "output": output[-5000:],
+                        })
+                    # Avoid hammering the router's embedded Telnet service.
+                    time.sleep(0.35)
                 capabilities = [
                     {"area": "Firmware/version", "commands": "display version; display zsp version", "status": "Review command output for model, firmware and build"},
                     {"area": "Wi-Fi state and associated clients", "commands": "display wifi information; display wifi associate", "status": "Read-only discovery; radio/security changes not attempted"},
