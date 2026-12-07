@@ -23,11 +23,17 @@ SECRET_RE = re.compile(
 PATHS = [
     "/",
     "/login.asp",
+    "/asp/GetRandCount.asp",
     "/index.asp",
     "/frame.asp",
     "/refresh.asp",
     "/html/ssmp/common/refreshTime.asp",
     "/html/ssmp/wan/waninfo.asp",
+    # Exact management-page paths discovered in the router's own frame.asp menu.
+    "/html/bbsp/waninfo/waninfo.asp",
+    "/html/amp/wlaninfo/wlaninfo.asp",
+    "/html/amp/wificoverinfo/wlancoverinfo.asp",
+    "/html/voip/status/voipmaintain.asp",
     "/html/ssmp/status/deviceinfo.asp",
     "/html/ssmp/dhcp/dhcpinfo.asp",
     "/html/bbsp/common/wanaddressacquire.asp",
@@ -226,6 +232,8 @@ def handle_post(handler, path: str, payload: dict) -> bool:
                 classification = "login_page_or_session_expired"
             elif status >= 400:
                 classification = "http_error"
+            elif route_path.endswith("/getrandcount.asp") and TOKEN_RE.search(text):
+                classification = "login_challenge_counter_not_management_data"
             elif route_path.endswith("/refreshtime.asp") and text.strip() == "1":
                 classification = "heartbeat_value_not_authentication"
             elif route_path.endswith("/refresh.asp") and ("checkheart" in lower or "refreshtime.asp" in lower):
@@ -236,6 +244,8 @@ def handle_post(handler, path: str, payload: dict) -> bool:
                 classification = "navigation_frame_script_not_live_data"
             elif "function ipaddressacquireipitem" in lower and "this.ipaddress" in lower:
                 classification = "javascript_data_model_no_live_values"
+            elif route_path in ("/html/bbsp/waninfo/waninfo.asp", "/html/amp/wlaninfo/wlaninfo.asp", "/html/amp/wificoverinfo/wlancoverinfo.asp", "/html/voip/status/voipmaintain.asp") and status < 400:
+                classification = "firmware_menu_page_candidate_needs_content_validation"
             elif "errcode" in lower and "0xf7200006" in lower:
                 classification = "firmware_error_page"
             elif signals:
