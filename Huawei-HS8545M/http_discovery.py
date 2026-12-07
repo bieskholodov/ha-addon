@@ -142,7 +142,7 @@ def handle_post(handler, path: str, payload: dict) -> bool:
             )
             check_text = check_body.decode("utf-8", errors="replace")
             check_lower = check_text.lower()
-            waiting = bool(re.search(r"<title>\\s*waiting\\.\\.\\.\\s*</title>", check_text, re.I)) or (
+            waiting = bool(re.search(r"<title>\s*waiting\.\.\.\s*</title>", check_text, re.I)) or (
                 "top.location.replace(pageName)" in check_text and len(check_body) < 1200
             )
             login_form = ("username" in check_lower and "password" in check_lower and
@@ -195,7 +195,7 @@ def handle_post(handler, path: str, payload: dict) -> bool:
             )
             text = body.decode("utf-8", errors="replace")
             lower = text.lower()
-            waiting = bool(re.search(r"<title>\\s*waiting\\.\\.\\.\\s*</title>", text, re.I)) or (
+            waiting = bool(re.search(r"<title>\s*waiting\.\.\.\s*</title>", text, re.I)) or (
                 "top.location.replace(pageName)" in text and len(body) < 1200
             ) or ("please wait" in lower and len(text) < 1000)
             login_form = ("username" in lower and "password" in lower and
