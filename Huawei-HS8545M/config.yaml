@@ -1,0 +1,28 @@
+name: "Huawei HS8545M"
+version: "1.0.0"
+slug: "huawei_hs8545m"
+description: "Huawei HS8545M router integration installer and status page for Home Assistant"
+url: "https://github.com/bieskholodov/Huawei-HS8545M"
+init: false
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8097
+panel_icon: mdi:router-wireless
+panel_title: Huawei Router
+map:
+  - type: homeassistant_config
+    read_only: false
+    path: /homeassistant
+  - type: addon_config
+    read_only: false
+    path: /data
+options:
+  install_integration: true
+  update_existing: false
+schema:
+  install_integration: bool
+  update_existing: bool
