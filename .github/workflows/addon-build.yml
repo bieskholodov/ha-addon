@@ -51,6 +51,9 @@ jobs:
               cfg = yaml.safe_load(f)
           assert cfg["ingress"] and cfg["ingress_port"] == 8097
           assert {"host", "port", "username", "password"} <= set(cfg["schema"])
+          with open("Huawei-HS8545M/build.yaml", encoding="utf-8") as f:
+              build = yaml.safe_load(f)
+          assert {"amd64", "aarch64"} <= set(build["build_from"])
           PY
       - name: Build IDC IPTV Editor container
         run: docker build --pull -t idc-iptv-editor:test IDC-IPTV-Editor
