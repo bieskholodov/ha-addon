@@ -95,6 +95,38 @@ def _request(opener, url: str, data: bytes | None = None, headers: dict | None =
         return exc.code, exc.headers.get("Content-Type", "") if exc.headers else "", body, url
 
 
+_READ_ONLY_ENDPOINT_WORDS = re.compile(
+    r"(?:wan|wlan|ssid|dhcp|device|client|user|status|info|list|acquire|refresh|address|ipv6)",
+    re.I,
+)
+
+
+def _discover_read_only_routes(base: str, page_path: str, page_text: str) -> list[str]:
+    """Extract same-origin ASP references likely to expose status/list data; never execute them."""
+    candidates = set()
+    patterns = (
+        r"""(?i)\b(?:src|href)\s*=\s*["']([^"']+?\.asp(?:\?[^'"\s]*)?)["']""",
+        r"""(?i)\b(?:url|action)\s*[:=]\s*["']([^"']+?\.asp(?:\?[^'"\s]*)?)["']""",
+    )
+    page_url = urllib.parse.urljoin(base + "/", page_path.lstrip("/"))
+    base_parts = urllib.parse.urlsplit(base)
+    for pattern in patterns:
+        for match in re.finditer(pattern, page_text):
+            raw = unescape(match.group(1)).replace("&amp;", "&")
+            absolute = urllib.parse.urljoin(page_url, raw)
+            parts = urllib.parse.urlsplit(absolute)
+            if parts.scheme not in ("http", "https") or parts.hostname != base_parts.hostname:
+                continue
+            path = parts.path
+            if not path.lower().endswith(".asp"):
+                continue
+            if not _READ_ONLY_ENDPOINT_WORDS.search(path.rsplit("/", 1)[-1]):
+                continue
+            if path != page_path and len(candidates) < 40:
+                candidates.add(path)
+    return sorted(candidates)
+
+
 def handle_get(handler, path: str) -> bool:
     if path == "/api/http-discovery/status":
         with _LOCK:
@@ -252,6 +284,7 @@ def handle_post(handler, path: str, payload: dict) -> bool:
     results = []
     protected_login_redirect = False
     live_value_evidence = []
+    discovered_routes: dict[str, str] = {}
     for route in PATHS:
         try:
             status, content_type, body, final_url = _request(
@@ -260,6 +293,10 @@ def handle_post(handler, path: str, payload: dict) -> bool:
             )
             text = body.decode("utf-8", errors="replace")
             lower = text.lower()
+            if route in ("/html/bbsp/waninfo/waninfo.asp", "/html/amp/wlaninfo/wlaninfo.asp"):
+                for candidate in _discover_read_only_routes(base, route, text):
+                    if candidate not in PATHS and candidate not in discovered_routes:
+                        discovered_routes[candidate] = route
             waiting = bool(re.search(r"<title>\s*waiting\.\.\.\s*</title>", text, re.I)) or (
                 "top.location.replace(pageName)" in text and len(body) < 1200
             ) or ("please wait" in lower and len(text) < 1000)
@@ -321,6 +358,51 @@ def handle_post(handler, path: str, payload: dict) -> bool:
             })
         except Exception as exc:
             results.append({"path": route, "error": type(exc).__name__})
+    # Probe only same-origin ASP paths referenced by WAN/WLAN pages and matching
+    # read-only status/list naming. Do not submit forms or follow arbitrary action URLs.
+    for route, source_page in sorted(discovered_routes.items()):
+        try:
+            status, content_type, body, final_url = _request(
+                opener, base + route,
+                headers={"Referer": base + source_page, "X-Requested-With": "XMLHttpRequest"},
+            )
+            text = body.decode("utf-8", errors="replace")
+            lower = text.lower()
+            final_path = urllib.parse.urlparse(final_url).path
+            waiting = bool(re.search(r"<title>\s*waiting\.\.\.\s*</title>", text, re.I)) or (
+                "top.location.replace(pageName)" in text and len(body) < 1200
+            )
+            login_form = ("username" in lower and "password" in lower and
+                          ("login.cgi" in lower or "submitform" in lower))
+            if waiting or login_form or "login.css" in lower or "safelogin.js" in lower:
+                classification = "login_or_waiting_response"
+                protected_login_redirect = True
+            elif status >= 400:
+                classification = "http_error"
+            elif re.search(r"(?i)function\s+st\w+|this\.\w+\s*=", text) and not re.search(
+                r"""(?i)\b(?:wanip|ipaddress|defaultgateway|ssid)\s*=\s*["'][^"']+["']""", text
+            ):
+                classification = "javascript_model_or_template"
+            elif content_type and ("json" in content_type.lower() or "xml" in content_type.lower()):
+                classification = "structured_response_candidate_needs_value_validation"
+            else:
+                classification = "discovered_read_only_candidate_needs_manual_validation"
+            markers = []
+            if re.search(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])", text):
+                markers.append("ipv4_literal_present_not_proof_of_live_value")
+            if re.search(r"""(?i)(?:wanip|ipaddress|defaultgateway|ssid)\s*=\s*["'][^"']+["']""", text):
+                markers.append("nonempty_data_assignment_candidate_not_proof_of_live_value")
+            if markers:
+                live_value_evidence.append({"path": route, "source_page": source_page, "markers": markers})
+            results.append({
+                "path": route, "source_page": source_page, "http_status": status,
+                "content_type": content_type, "bytes": len(body),
+                "final_path": final_path, "classification": classification,
+                "looks_like_waiting_page": waiting, "looks_like_login_page": login_form,
+                "signals": markers, "excerpt": _safe_excerpt(body),
+            })
+        except Exception as exc:
+            results.append({"path": route, "source_page": source_page, "error": type(exc).__name__})
     if protected_login_redirect:
         current_state = "login_required_or_session_expired"
     elif session[1] == "session_accessible_data_unverified":
@@ -337,6 +419,7 @@ def handle_post(handler, path: str, payload: dict) -> bool:
         "session_accessible": current_state == "session_accessible_data_unverified",
         "protected_login_redirect_detected": protected_login_redirect,
         "live_value_candidate_markers": live_value_evidence,
+        "discovered_read_only_candidates": [{"path": route, "source_page": source} for route, source in sorted(discovered_routes.items())],
         "all_waiting_placeholders": bool(results) and all(item.get("classification") == "waiting_placeholder" for item in results),
         "note": "GET-only probes. No router configuration or state-changing commands were sent. This diagnostic does not claim authentication or live data based on HTTP 200, menu scripts, heartbeat value, IP literals, or JavaScript field names. Candidate markers require manual/content-specific validation."
     })
