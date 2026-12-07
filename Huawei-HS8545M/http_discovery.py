@@ -31,7 +31,11 @@ PATHS = [
     "/html/ssmp/wan/waninfo.asp",
     # Exact management-page paths discovered in the router's own frame.asp menu.
     "/html/bbsp/waninfo/waninfo.asp",
+    "/html/bbsp/common/wan_list_info.asp",
+    "/html/bbsp/common/userinfo.asp",
+    "/html/bbsp/common/managemode.asp",
     "/html/amp/wlaninfo/wlaninfo.asp",
+    "/html/amp/common/wlan_list.asp",
     "/html/amp/wificoverinfo/wlancoverinfo.asp",
     "/html/voip/status/voipmaintain.asp",
     "/html/ssmp/status/deviceinfo.asp",
@@ -244,6 +248,8 @@ def handle_post(handler, path: str, payload: dict) -> bool:
                 classification = "navigation_frame_script_not_live_data"
             elif "function ipaddressacquireipitem" in lower and "this.ipaddress" in lower:
                 classification = "javascript_data_model_no_live_values"
+            elif route_path in ("/html/bbsp/common/wan_list_info.asp", "/html/bbsp/common/userinfo.asp", "/html/bbsp/common/managemode.asp", "/html/amp/common/wlan_list.asp") and status < 400:
+                classification = "supporting_script_candidate_not_proof_of_live_values"
             elif route_path in ("/html/bbsp/waninfo/waninfo.asp", "/html/amp/wlaninfo/wlaninfo.asp", "/html/amp/wificoverinfo/wlancoverinfo.asp", "/html/voip/status/voipmaintain.asp") and status < 400:
                 classification = "firmware_menu_page_candidate_needs_content_validation"
             elif "errcode" in lower and "0xf7200006" in lower:
