@@ -196,7 +196,7 @@ button.danger{background:#b83b43}table{width:100%;border-collapse:collapse}td,th
 <section><h2>Router metrics</h2><div class="grid" id="metrics"></div></section>
 <section><h2>DHCP clients</h2><p class="muted">Lease records only; this is separate from the forwarding table.</p><div id="clients"></div></section><section><h2>MAC forwarding table</h2><p class="muted">Entries can include bridge/ONT infrastructure and are not necessarily end devices.</p><div id="macTable"></div></section>
 <section><h2>HTTP API discovery (read-only)</h2><p class="muted">Enter router credentials only when ready to test. The add-on does not save the password. Requests are sent only to the router host configured above.</p><form id="httpLogin" onsubmit="httpLoginSubmit(event)"><label>Router username <input id="httpUser" autocomplete="username" required maxlength="128"></label> <label>Router password <input id="httpPass" type="password" autocomplete="current-password" required maxlength="256"></label> <button type="submit">Authenticate</button></form><p id="httpStatus" role="status"></p><button onclick="probeHttpApi()">Search read-only HTTP endpoints</button><div id="httpResults"></div></section>\n<section><h2>Controls</h2><p>Reboot interrupts connectivity. Use only when intended.</p>
-<button onclick="action('refresh')">Refresh now</button><button onclick="runDiagnostics()">Check protocols & read-only commands</button><button onclick="discoverCli()">Discover CLI help (read-only)</button><button onclick="action('led_on')">Diagnostic LED on</button><button onclick="action('led_off')">Diagnostic LED off</button><button class="danger" onclick="reboot()">Reboot router</button>
+<button onclick="action('refresh')">Refresh now</button><button onclick="runDiagnostics()">Check protocols & read-only commands</button><button onclick="discoverCli()">Discover CLI help (read-only)</button><button onclick="scanReadOnly()">Scan router capabilities (read-only)</button><button onclick="action('led_on')">Diagnostic LED on</button><button onclick="action('led_off')">Diagnostic LED off</button><button class="danger" onclick="reboot()">Reboot router</button>
 <p id="notice"></p><div id="diagnostics"></div></section>
 <script>
 const labels={external_ip:'External IPv4',default_gateway:'Default gateway',primary_dns:'Primary DNS',secondary_dns:'Secondary DNS',dhcp_total:'DHCP lease total',cpu_percent:'CPU usage',memory_percent:'Memory usage',rx_dbm:'Optical Rx',tx_dbm:'Optical Tx',optical_temperature_c:'Optical temperature',optical_voltage:'Optical voltage'};
@@ -223,6 +223,7 @@ async function runDiagnostics(){
  }catch(e){box.textContent='Diagnostics failed: '+e}
 }
 async function discoverCli(){const box=document.getElementById('diagnostics');box.textContent='Requesting CLI help only; no configuration commands will be sent…';try{const r=await fetch('api/capability-scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({})});const d=await r.json();if(!r.ok){box.textContent=d.error||'CLI discovery failed';return;}box.innerHTML='<h3>Read-only CLI help results</h3><p class="muted">A listed command is only a candidate; configuration features remain disabled until verified.</p>'+d.probes.map(p=>'<details open><summary>'+escapeHtml(p.command)+' — '+(p.ok?'response received':'no response')+'</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+escapeHtml(p.output||p.error||'No output')+'</pre></details>').join('')+'<h3>Capability status</h3><table><thead><tr><th>Area</th><th>Evidence</th><th>Status</th></tr></thead><tbody>'+d.capabilities.map(c=>'<tr><td>'+escapeHtml(c.area)+'</td><td>'+escapeHtml(c.evidence)+'</td><td>'+escapeHtml(c.status)+'</td></tr>').join('')+'</tbody></table>';}catch(e){box.textContent='CLI discovery failed: '+e}}
+async function scanReadOnly(){const box=document.getElementById('diagnostics');box.textContent='Scanning router read-only commands. This may take a few minutes; do not close the panel…';try{const r=await fetch('api/read-only-scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({})});const d=await r.json();if(!r.ok){box.textContent=d.error||'Read-only scan failed';return;}box.innerHTML='<h3>Read-only capability scan</h3><p class="muted">'+escapeHtml(d.note||'')+'</p><p>Completed '+d.results.length+' command checks.</p>'+d.results.map(p=>'<details '+(p.status==='response received'?'':'open')+'><summary>'+escapeHtml(p.command)+' — '+escapeHtml(p.status)+'</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+escapeHtml(p.output||p.error||'No output')+'</pre></details>').join('')+'<h3>Capability matrix</h3><table><thead><tr><th>Area</th><th>Commands tested</th><th>Evidence</th></tr></thead><tbody>'+d.capabilities.map(c=>'<tr><td>'+escapeHtml(c.area)+'</td><td>'+escapeHtml(c.commands)+'</td><td>'+escapeHtml(c.status)+'</td></tr>').join('')+'</tbody></table>';}catch(e){box.textContent='Read-only scan failed: '+e}}
 async function httpLoginSubmit(event){event.preventDefault();const box=document.getElementById('httpStatus');box.textContent='Authenticating…';try{const r=await fetch('api/http-discovery/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:document.getElementById('httpUser').value,password:document.getElementById('httpPass').value})});const d=await r.json();box.textContent=d.message||d.error||'No details';box.className=d.authenticated?'ok':'bad';document.getElementById('httpPass').value='';}catch(e){box.textContent='Login request failed: '+e;box.className='bad';}}
 async function probeHttpApi(){const box=document.getElementById('httpResults');box.textContent='Searching known read-only paths…';try{const r=await fetch('api/http-discovery/probe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({})});const d=await r.json();if(!r.ok){box.textContent=d.error||'Probe failed';return;}box.innerHTML='<p class="muted">'+escapeHtml(d.note||'')+'</p><p>Session state: <strong>'+escapeHtml(d.session_state||'unknown')+'</strong>'+(d.all_waiting_placeholders?' · Every tested route returned the same waiting placeholder. Re-authentication or a firmware-specific login flow is likely needed.':'')+'</p>'+d.results.map(x=>'<details open><summary>'+escapeHtml(x.path)+' — '+escapeHtml(x.classification||'unknown')+' · HTTP '+(x.http_status===undefined?'—':x.http_status)+' · '+escapeHtml(x.content_type||x.error||'')+' · '+(x.bytes||0)+' bytes</summary><p>Final path: '+escapeHtml(x.final_path||'—')+' · Signals: '+escapeHtml((x.signals||[]).join(', ')||'none')+'</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+escapeHtml(x.excerpt||x.error||'')+'</pre></details>').join('');}catch(e){box.textContent='Probe failed: '+e;}}
 function reboot(){if(confirm('Reboot the router now? Internet access will be interrupted.'))action('reboot')}
@@ -294,7 +295,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
 
     def do_POST(self) -> None:
-        if urlparse(self.path).path not in ("/api/action", "/api/http-discovery/login", "/api/http-discovery/probe", "/api/capability-scan"):
+        if urlparse(self.path).path not in ("/api/action", "/api/http-discovery/login", "/api/http-discovery/probe", "/api/capability-scan", "/api/read-only-scan"):
             return self.send_error(404)
         try:
             length = min(int(self.headers.get("Content-Length", "0")), 8192)
@@ -302,6 +303,42 @@ class Handler(BaseHTTPRequestHandler):
             request_path = urlparse(self.path).path
             if http_discovery.handle_post(self, request_path, payload):
                 return
+            if request_path == "/api/read-only-scan":
+                # Every item below is a read-only display/query command from this firmware's help output.
+                commands = [
+                    "display version", "display zsp version", "display waninfo all",
+                    "display wifi information", "display wifi associate",
+                    "display dhcp server pool all", "display dhcp server static",
+                    "display dns proxy info", "display dnsserver static domain",
+                    "display ip route", "display ip neigh", "display dynamic route",
+                    "display firewall rule", "display iptables filter", "display iptables nat",
+                    "display ip6tables filter", "display connection all",
+                    "display port statistics", "display lanmac", "display lanport workmode",
+                    "ip -6 route", "ip -6 neigh",
+                ]
+                results = []
+                for command in commands:
+                    try:
+                        output = await asyncio.wait_for(telnet_command(command), timeout=12)
+                        normalized = output.lower()
+                        failure_markers = ("unknown command", "invalid command", "command not found",
+                                           "unrecognized command", "failure:", "error:")
+                        failed = any(marker in normalized for marker in failure_markers)
+                        results.append({"command": command, "status": "command rejected/unsupported" if failed else ("response received" if output.strip() else "empty response"), "output": output[-5000:]})
+                    except Exception as exc:
+                        results.append({"command": command, "status": "no response", "error": type(exc).__name__ + ": " + str(exc)})
+                capabilities = [
+                    {"area": "Firmware/version", "commands": "display version; display zsp version", "status": "Review command output for model, firmware and build"},
+                    {"area": "Wi-Fi state and associated clients", "commands": "display wifi information; display wifi associate", "status": "Read-only discovery; radio/security changes not attempted"},
+                    {"area": "DHCP pools and reservations", "commands": "display dhcp server pool all; display dhcp server static", "status": "Read-only discovery; configuration writes not attempted"},
+                    {"area": "DNS proxy and static domains", "commands": "display dns proxy info; display dnsserver static domain", "status": "Read-only discovery"},
+                    {"area": "IPv4/IPv6 routes and neighbors", "commands": "display ip route; display ip neigh; display dynamic route; ip -6 route; ip -6 neigh", "status": "Read-only discovery"},
+                    {"area": "Firewall rules", "commands": "display firewall rule; display iptables filter/nat; display ip6tables filter", "status": "Read-only discovery; no rules changed"},
+                    {"area": "Connections and LAN ports", "commands": "display connection all; display port statistics; display lanmac; display lanport workmode", "status": "Read-only discovery"},
+                    {"area": "Device blocking, Wi-Fi edits, port forwarding", "commands": "Not attempted", "status": "Requires separate firmware-specific validation before any write"},
+                ]
+                return json_response(self, 200, {"results": results, "capabilities": capabilities,
+                    "note": "Read-only display/query commands only. No configuration changes, device blocking, Wi-Fi changes, firewall edits, saves, or reboots were issued."})
             if request_path == "/api/capability-scan":
                 probes = []
                 # Help queries only; no configuration, reboot, Wi-Fi, or blocking commands.
