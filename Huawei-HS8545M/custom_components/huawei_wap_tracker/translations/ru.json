@@ -1,0 +1,70 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Настройка Huawei WAP Control",
+        "description": "Введите данные для подключения к роутеру Huawei HS8545M. Имя пользователя по умолчанию — 'root', пароль — 'admin'.",
+        "data": {
+          "host": "IP-адрес роутера",
+          "username": "Имя пользователя",
+          "password": "Пароль"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Повторная аутентификация роутера Huawei",
+        "description": "Ошибка аутентификации для {host}. Пожалуйста, введите актуальные учетные данные роутера.",
+        "data": {
+          "username": "Имя пользователя",
+          "password": "Пароль"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Не удалось подключиться к роутеру по Telnet",
+      "invalid_auth": "Неверное имя пользователя или пароль",
+      "unknown": "Непредвиденная ошибка"
+    },
+    "abort": {
+      "already_configured": "Устройство уже настроено",
+      "reauth_successful": "Повторная аутентификация прошла успешно"
+    }
+  },
+  "entity": {
+    "button": {
+      "update_data": {
+        "name": "Обновить данные"
+      },
+      "reboot_router": {
+        "name": "Перезагрузить роутер"
+      }
+    },
+    "switch": {
+      "diagnostic_mode": {
+        "name": "Режим диагностики (красный индикатор)"
+      }
+    },
+    "sensor": {
+      "external_ip": {
+        "name": "Внешний IP"
+      },
+      "memory_usage": {
+        "name": "Использование памяти"
+      },
+      "cpu_load": {
+        "name": "Загрузка процессора"
+      },
+      "optic_voltage": {
+        "name": "Напряжение оптического модуля"
+      },
+      "optic_temperature": {
+        "name": "Температура оптического модуля"
+      },
+      "optic_rx_signal": {
+        "name": "Уровень принимаемого сигнала (Rx)"
+      },
+      "optic_tx_power": {
+        "name": "Мощность передатчика (Tx)"
+      }
+    }
+  }
+}
