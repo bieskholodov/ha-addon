@@ -1,8 +1,8 @@
 name: "Huawei HS8545M"
 version: "1.0.0"
 slug: "huawei_hs8545m"
-description: "Huawei HS8545M router integration installer and status page for Home Assistant"
-url: "https://github.com/bieskholodov/Huawei-HS8545M"
+description: "Standalone Huawei HS8545M router monitor and control web application"
+url: "https://github.com/bieskholodov/ha-addon/tree/main/Huawei-HS8545M"
 init: false
 arch:
   - amd64
@@ -13,16 +13,21 @@ ingress: true
 ingress_port: 8097
 panel_icon: mdi:router-wireless
 panel_title: Huawei Router
-map:
-  - type: homeassistant_config
-    read_only: false
-    path: /homeassistant
-  - type: addon_config
-    read_only: false
-    path: /data
+ports:
+  8097/tcp: null
+ports_description:
+  8097/tcp: "Standalone web interface (optional direct access)"
 options:
-  install_integration: true
-  update_existing: false
+  host: ""
+  port: 23
+  username: ""
+  password: ""
+  scan_interval: 60
+  command_timeout: 8
 schema:
-  install_integration: bool
-  update_existing: bool
+  host: str
+  port: int(1,65535)
+  username: str
+  password: password
+  scan_interval: int(30,3600)
+  command_timeout: int(3,30)
