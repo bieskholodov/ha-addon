@@ -150,7 +150,7 @@ def handle_post(handler, path: str, payload: dict) -> bool:
             login_markers = (
                 "login.css", "safelogin.js", "rndsecurityformat.js",
                 "failstat", "function submitform", 'name="username"',
-                'name="password"', 'name="username"', 'name="password"', "login.cgi",
+                'name="password"', "login.cgi",
             )
             login_form = any(marker in check_lower for marker in login_markers) and (
                 "password" in check_lower or "passwd" in check_lower or
