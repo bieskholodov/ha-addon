@@ -26,7 +26,7 @@ jobs:
       - name: Validate Python syntax
         run: |
           python -m py_compile IDC-IPTV-Editor/app.py
-          python -m py_compile Huawei-HS8545M/app.py
+          python -m py_compile Huawei-HS8545M/app.py Huawei-HS8545M/http_discovery.py
       - name: Validate add-on configuration YAML and JSON
         run: |
           python - <<'PY'
