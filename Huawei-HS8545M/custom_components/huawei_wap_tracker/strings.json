@@ -1,0 +1,70 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Huawei WAP Control Configuration",
+        "description": "Enter the connection details for your Huawei HS8545M router. The default username is 'root' and the default password is 'admin'.",
+        "data": {
+          "host": "Router IP address",
+          "username": "Username",
+          "password": "Password"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Reauthenticate Huawei Router",
+        "description": "Authentication failed for {host}. Please enter your updated router credentials.",
+        "data": {
+          "username": "Username",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect to the router via Telnet",
+      "invalid_auth": "Invalid username or password",
+      "unknown": "Unexpected error"
+    },
+    "abort": {
+      "already_configured": "Device is already configured",
+      "reauth_successful": "Re-authentication was successful"
+    }
+  },
+  "entity": {
+    "button": {
+      "update_data": {
+        "name": "Update data"
+      },
+      "reboot_router": {
+        "name": "Reboot router"
+      }
+    },
+    "switch": {
+      "diagnostic_mode": {
+        "name": "Diagnostic mode (Red LED)"
+      }
+    },
+    "sensor": {
+      "external_ip": {
+        "name": "External IP"
+      },
+      "memory_usage": {
+        "name": "Memory usage"
+      },
+      "cpu_load": {
+        "name": "CPU load"
+      },
+      "optic_voltage": {
+        "name": "Optical voltage"
+      },
+      "optic_temperature": {
+        "name": "Optical temperature"
+      },
+      "optic_rx_signal": {
+        "name": "Optical Rx signal"
+      },
+      "optic_tx_power": {
+        "name": "Optical Tx power"
+      }
+    }
+  }
+}
