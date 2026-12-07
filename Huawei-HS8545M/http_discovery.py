@@ -176,10 +176,10 @@ def handle_post(handler, path: str, payload: dict) -> bool:
             frame_lower = frame_text.lower()
             protected_text = protected_body.decode("utf-8", errors="replace")
             protected_lower = protected_text.lower()
-            frame_waiting = bool(re.search(r"<title>\\s*waiting\\.\\.\\.\\s*</title>", frame_text, re.I)) or (
+            frame_waiting = bool(re.search(r"<title>\s*waiting\.\.\.\s*</title>", frame_text, re.I)) or (
                 "top.location.replace(pageName)" in frame_text and len(frame_body) < 1200
             )
-            protected_waiting = bool(re.search(r"<title>\\s*waiting\\.\\.\\.\\s*</title>", protected_text, re.I)) or (
+            protected_waiting = bool(re.search(r"<title>\s*waiting\.\.\.\s*</title>", protected_text, re.I)) or (
                 "top.location.replace(pageName)" in protected_text and len(protected_body) < 1200
             )
             index_shell = (
