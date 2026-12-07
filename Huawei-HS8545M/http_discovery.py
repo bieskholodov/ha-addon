@@ -308,9 +308,9 @@ def handle_post(handler, path: str, payload: dict) -> bool:
             if route_path in ("/html/bbsp/waninfo/waninfo.asp", "/html/bbsp/common/wan_list_info.asp",
                               "/html/bbsp/common/wanaddressacquire.asp",
                               "/html/amp/wlaninfo/wlaninfo.asp", "/html/amp/common/wlan_list.asp"):
-                if re.search(r"(?<![\\w.])(?:\\d{1,3}\\.){3}\\d{1,3}(?![\\w.])", text):
+                if re.search(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])", text):
                     live_value_evidence.append({"path": route, "marker": "ipv4_literal_present_not_proof_of_live_value"})
-                if re.search(r"(?i)(?:\\bssid\\s*=|this\\.ssid\\s*=|ipaddress\\s*=|this\\.ipaddress\\s*=)", text):
+                if re.search(r"(?i)(?:\bssid\s*=|this\.ssid\s*=|ipaddress\s*=|this\.ipaddress\s*=)", text):
                     live_value_evidence.append({"path": route, "marker": "data_model_fields_present_not_proof_of_live_value"})
             results.append({
                 "path": route, "http_status": status, "content_type": content_type,
