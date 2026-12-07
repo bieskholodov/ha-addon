@@ -21,6 +21,8 @@ SECRET_RE = re.compile(
     r"([^&;\s\"'<>]+)"
 )
 PATHS = [
+    "/",
+    "/login.asp",
     "/index.asp",
     "/refresh.asp",
     "/html/ssmp/common/refreshTime.asp",
@@ -50,6 +52,8 @@ def _safe_excerpt(body: bytes, limit: int = 1400) -> str:
     text = re.sub(r"(?i)(x\.HW_Token|x\.X_HW_Token)\s*[:=]\s*[^&;\s\"'<>]+", r"\1=[REDACTED]", text)
     text = re.sub(r"(?i)(<input[^>]+(?:password|token|cookie)[^>]+value=)[\"'][^\"']*[\"']", r"\1\"[REDACTED]\"", text)
     text = re.sub(r"(?i)(<input[^>]+value=)[\"'][^\"']*[\"']([^>]*(?:password|token|cookie))", r"\1\"[REDACTED]\"\2", text)
+    # Never expose standalone 32-character hexadecimal login counters in excerpts.
+    text = re.sub(r"(?i)(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])", "[REDACTED_TOKEN]", text)
     return text[:limit]
 
 
@@ -137,21 +141,39 @@ def handle_post(handler, path: str, payload: dict) -> bool:
                 opener, base + "/index.asp", headers={"Referer": base + "/login.asp"}
             )
             check_text = check_body.decode("utf-8", errors="replace")
-            authenticated = check_status == 200 and (
-                "Logout" in check_text or "User Device Information" in check_text
-                or ("Status" in check_text and "WAN" in check_text and "Waiting..." not in check_text)
+            check_lower = check_text.lower()
+            waiting = bool(re.search(r"<title>\\s*waiting\\.\\.\\.\\s*</title>", check_text, re.I)) or (
+                "top.location.replace(pageName)" in check_text and len(check_body) < 1200
             )
-            if not authenticated:
-                _json(handler, 401, {
-                    "error": "Login was not confirmed. The firmware may use a different login mode or reject this account.",
-                    "login_http_status": status, "check_http_status": check_status,
-                    "check_content_type": check_type, "check_excerpt": _safe_excerpt(check_body, 500),
-                })
-                return True
+            login_form = ("username" in check_lower and "password" in check_lower and
+                          ("login.cgi" in check_lower or "submitform" in check_lower))
+            authenticated = check_status == 200 and not waiting and not login_form and (
+                "logout" in check_lower or "user device information" in check_lower
+                or ("wan" in check_lower and ("ssid" in check_lower or "dhcp" in check_lower))
+            )
+            session_state = "authenticated" if authenticated else "unconfirmed"
+            # Keep cookies in memory for diagnosis, but never claim success from a placeholder.
             with _LOCK:
-                _SESSIONS[configured_host] = (opener, "authenticated")
-            LOG.info("HTTP diagnostic login accepted for configured router host (username omitted)")
-            _json(handler, 200, {"ok": True, "message": "Router session appears authenticated. Credentials were not saved; only session cookies remain in memory.", "check_http_status": check_status, "check_content_type": check_type})
+                _SESSIONS[configured_host] = (opener, session_state)
+            if authenticated:
+                LOG.info("HTTP diagnostic login confirmed for configured router host (username omitted)")
+                _json(handler, 200, {
+                    "ok": True, "authenticated": True, "state": session_state,
+                    "message": "Router session confirmed by a non-placeholder management page. Credentials were not saved; only session cookies remain in memory.",
+                    "check_http_status": check_status, "check_content_type": check_type,
+                    "check_path": urllib.parse.urlparse(check_url).path,
+                })
+            else:
+                LOG.info("HTTP diagnostic login unconfirmed for configured router host; cookies retained in memory")
+                _json(handler, 200, {
+                    "ok": False, "authenticated": False, "state": session_state,
+                    "message": "Login POST completed, but authentication is NOT confirmed: the check page was a waiting/placeholder page, a login form, or lacked management-data markers. Run the read-only probes to diagnose the firmware response.",
+                    "login_http_status": status, "check_http_status": check_status,
+                    "check_content_type": check_type,
+                    "check_path": urllib.parse.urlparse(check_url).path,
+                    "check_classification": "waiting_placeholder" if waiting else ("login_form" if login_form else "unconfirmed_page"),
+                    "check_excerpt": _safe_excerpt(check_body, 500),
+                })
             return True
         except Exception as exc:
             LOG.warning("HTTP diagnostic login failed (%s)", type(exc).__name__)
@@ -173,21 +195,38 @@ def handle_post(handler, path: str, payload: dict) -> bool:
             )
             text = body.decode("utf-8", errors="replace")
             lower = text.lower()
-            waiting = "waiting..." in lower or "please wait" in lower and len(text) < 1000
+            waiting = bool(re.search(r"<title>\\s*waiting\\.\\.\\.\\s*</title>", text, re.I)) or (
+                "top.location.replace(pageName)" in text and len(body) < 1200
+            ) or ("please wait" in lower and len(text) < 1000)
+            login_form = ("username" in lower and "password" in lower and
+                          ("login.cgi" in lower or "submitform" in lower))
             signals = []
             for word in ("logout", "user device information", "dhcp", "mac", "wan", "ssid", "ip address", "refresh"):
                 if word in lower:
                     signals.append(word)
+            if waiting:
+                classification = "waiting_placeholder"
+            elif login_form:
+                classification = "login_page_or_session_expired"
+            elif status >= 400:
+                classification = "http_error"
+            elif signals:
+                classification = "possible_management_content"
+            else:
+                classification = "unknown_content"
             results.append({
                 "path": route, "http_status": status, "content_type": content_type,
                 "bytes": len(body), "final_path": urllib.parse.urlparse(final_url).path,
-                "looks_like_waiting_page": waiting, "signals": signals,
-                "excerpt": _safe_excerpt(body),
+                "classification": classification,
+                "looks_like_waiting_page": waiting, "looks_like_login_page": login_form,
+                "signals": signals, "excerpt": _safe_excerpt(body),
             })
         except Exception as exc:
             results.append({"path": route, "error": type(exc).__name__})
     _json(handler, 200, {
         "results": results,
-        "note": "GET-only probes. No router configuration or state-changing commands were sent. A 200 response alone does not prove an endpoint is useful."
+        "session_state": session[1],
+        "all_waiting_placeholders": bool(results) and all(item.get("classification") == "waiting_placeholder" for item in results),
+        "note": "GET-only probes. No router configuration or state-changing commands were sent. HTTP 200 is not proof of authentication or useful data; identical Waiting pages are classified as placeholders."
     })
     return True
