@@ -24,6 +24,7 @@ PATHS = [
     "/",
     "/login.asp",
     "/index.asp",
+    "/frame.asp",
     "/refresh.asp",
     "/html/ssmp/common/refreshTime.asp",
     "/html/ssmp/wan/waninfo.asp",
@@ -216,14 +217,29 @@ def handle_post(handler, path: str, payload: dict) -> bool:
             for word in ("logout", "user device information", "dhcp", "mac", "wan", "ssid", "ip address", "refresh"):
                 if word in lower:
                     signals.append(word)
+            # Classify by page role, not generic words embedded in scripts.
+            # A 200 response or menu shell is not evidence of an authenticated session.
+            route_path = urllib.parse.urlparse(final_url).path.lower()
             if waiting:
                 classification = "waiting_placeholder"
-            elif login_form:
+            elif login_form or "login.css" in lower or "safelogin.js" in lower:
                 classification = "login_page_or_session_expired"
             elif status >= 400:
                 classification = "http_error"
+            elif route_path.endswith("/refreshtime.asp") and text.strip() == "1":
+                classification = "heartbeat_value_not_authentication"
+            elif route_path.endswith("/refresh.asp") and ("checkheart" in lower or "refreshtime.asp" in lower):
+                classification = "session_heartbeat_script_not_data"
+            elif route_path.endswith("/index.asp") and ("frame.asp" in lower or "sysusertype" in lower or "curusertype" in lower):
+                classification = "management_navigation_shell_not_authentication"
+            elif route_path.endswith("/frame.asp") and ("<script" in lower or "menu" in lower or "frame" in lower):
+                classification = "navigation_frame_script_not_live_data"
+            elif "function ipaddressacquireipitem" in lower and "this.ipaddress" in lower:
+                classification = "javascript_data_model_no_live_values"
+            elif "errcode" in lower and "0xf7200006" in lower:
+                classification = "firmware_error_page"
             elif signals:
-                classification = "possible_management_content"
+                classification = "unverified_content_signals_only"
             else:
                 classification = "unknown_content"
             results.append({
