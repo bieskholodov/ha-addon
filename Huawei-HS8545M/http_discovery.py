@@ -156,14 +156,49 @@ def handle_post(handler, path: str, payload: dict) -> bool:
             waiting = bool(re.search(r"<title>\s*waiting\.\.\.\s*</title>", check_text, re.I)) or (
                 "top.location.replace(pageName)" in check_text and len(check_body) < 1200
             )
-            # Restore the first, permissive HS8545M login check for compatibility testing.
-            # This is intentionally a diagnostic heuristic, not cryptographic proof of authentication.
+            # Verify the session against several firmware-specific pages. The navigation
+            # shell alone is insufficient: combine the HS8545M menu script, heartbeat,
+            # and a protected management page, rejecting login/waiting redirects.
             login_form = ("username" in check_lower and "password" in check_lower and
                           ("login.cgi" in check_lower or "submitform" in check_lower))
-            authenticated = check_status == 200 and not waiting and not login_form and (
-                "logout" in check_lower or "user device information" in check_lower
-                or ("wan" in check_lower and ("ssid" in check_lower or "dhcp" in check_lower))
+            frame_status, frame_type, frame_body, frame_url = _request(
+                opener, base + "/frame.asp", headers={"Referer": base + "/index.asp"}
             )
+            heartbeat_status, heartbeat_type, heartbeat_body, heartbeat_url = _request(
+                opener, base + "/html/ssmp/common/refreshTime.asp",
+                headers={"Referer": base + "/index.asp", "X-Requested-With": "XMLHttpRequest"}
+            )
+            protected_status, protected_type, protected_body, protected_url = _request(
+                opener, base + "/html/bbsp/waninfo/waninfo.asp",
+                headers={"Referer": base + "/index.asp"}
+            )
+            frame_text = frame_body.decode("utf-8", errors="replace")
+            frame_lower = frame_text.lower()
+            protected_text = protected_body.decode("utf-8", errors="replace")
+            protected_lower = protected_text.lower()
+            frame_waiting = bool(re.search(r"<title>\\s*waiting\\.\\.\\.\\s*</title>", frame_text, re.I)) or (
+                "top.location.replace(pageName)" in frame_text and len(frame_body) < 1200
+            )
+            protected_waiting = bool(re.search(r"<title>\\s*waiting\\.\\.\\.\\s*</title>", protected_text, re.I)) or (
+                "top.location.replace(pageName)" in protected_text and len(protected_body) < 1200
+            )
+            index_shell = (
+                check_status == 200 and not waiting and not login_form and
+                "frame.asp" in check_lower and "sysusertype" in check_lower
+            )
+            firmware_menu = (
+                frame_status == 200 and not frame_waiting and
+                "productname" in frame_lower and "hs8545m" in frame_lower and
+                "menuarray" in frame_lower and "html/bbsp/waninfo/waninfo.asp" in frame_lower
+            )
+            heartbeat_ok = heartbeat_status == 200 and heartbeat_body.strip() == b"1"
+            protected_page_ok = (
+                protected_status == 200 and not protected_waiting and
+                len(protected_body) > 2000 and "login.css" not in protected_lower and
+                "safelogin.js" not in protected_lower and
+                "wan_list_info.asp" in protected_lower
+            )
+            authenticated = bool(index_shell and firmware_menu and heartbeat_ok and protected_page_ok)
             session_state = "authenticated" if authenticated else "unconfirmed"
             # Keep cookies in memory for diagnosis, but never claim success from a placeholder.
             with _LOCK:
@@ -172,9 +207,15 @@ def handle_post(handler, path: str, payload: dict) -> bool:
                 LOG.info("HTTP diagnostic login confirmed for configured router host (username omitted)")
                 _json(handler, 200, {
                     "ok": True, "authenticated": True, "state": session_state,
-                    "message": "Router session confirmed by a non-placeholder management page. Credentials were not saved; only session cookies remain in memory.",
+                    "message": "Router session confirmed by the HS8545M navigation frame, heartbeat, and protected WAN page. Live WAN values are not yet independently validated. Credentials were not saved; only session cookies remain in memory.",
                     "check_http_status": check_status, "check_content_type": check_type,
                     "check_path": urllib.parse.urlparse(check_url).path,
+                    "frame_http_status": frame_status,
+                    "frame_path": urllib.parse.urlparse(frame_url).path,
+                    "heartbeat_http_status": heartbeat_status,
+                    "heartbeat_path": urllib.parse.urlparse(heartbeat_url).path,
+                    "protected_http_status": protected_status,
+                    "protected_path": urllib.parse.urlparse(protected_url).path,
                 })
             else:
                 LOG.info("HTTP diagnostic login unconfirmed for configured router host; cookies retained in memory")
@@ -185,6 +226,12 @@ def handle_post(handler, path: str, payload: dict) -> bool:
                     "check_content_type": check_type,
                     "check_path": urllib.parse.urlparse(check_url).path,
                     "check_classification": "waiting_placeholder" if waiting else ("login_form" if login_form else "unconfirmed_page"),
+                    "frame_http_status": frame_status,
+                    "frame_classification": "waiting_placeholder" if frame_waiting else ("hs8545m_menu_detected" if firmware_menu else "menu_not_confirmed"),
+                    "heartbeat_http_status": heartbeat_status,
+                    "heartbeat_value_is_one": heartbeat_body.strip() == b"1",
+                    "protected_http_status": protected_status,
+                    "protected_page_validated": protected_page_ok,
                     "check_excerpt": _safe_excerpt(check_body, 500),
                 })
             return True
