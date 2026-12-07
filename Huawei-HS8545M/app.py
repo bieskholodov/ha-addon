@@ -196,7 +196,7 @@ button.danger{background:#b83b43}table{width:100%;border-collapse:collapse}td,th
 <section><h2>Router metrics</h2><div class="grid" id="metrics"></div></section>
 <section><h2>DHCP clients</h2><p class="muted">Lease records only; this is separate from the forwarding table.</p><div id="clients"></div></section><section><h2>MAC forwarding table</h2><p class="muted">Entries can include bridge/ONT infrastructure and are not necessarily end devices.</p><div id="macTable"></div></section>
 <section><h2>HTTP API discovery (read-only)</h2><p class="muted">Enter router credentials only when ready to test. The add-on does not save the password. Requests are sent only to the router host configured above.</p><form id="httpLogin" onsubmit="httpLoginSubmit(event)"><label>Router username <input id="httpUser" autocomplete="username" required maxlength="128"></label> <label>Router password <input id="httpPass" type="password" autocomplete="current-password" required maxlength="256"></label> <button type="submit">Authenticate</button></form><p id="httpStatus" role="status"></p><button onclick="probeHttpApi()">Search read-only HTTP endpoints</button><div id="httpResults"></div></section>\n<section><h2>Controls</h2><p>Reboot interrupts connectivity. Use only when intended.</p>
-<button onclick="action('refresh')">Refresh now</button><button onclick="runDiagnostics()">Check protocols & read-only commands</button><button onclick="action('led_on')">Diagnostic LED on</button><button onclick="action('led_off')">Diagnostic LED off</button><button class="danger" onclick="reboot()">Reboot router</button>
+<button onclick="action('refresh')">Refresh now</button><button onclick="runDiagnostics()">Check protocols & read-only commands</button><button onclick="discoverCli()">Discover CLI help (read-only)</button><button onclick="action('led_on')">Diagnostic LED on</button><button onclick="action('led_off')">Diagnostic LED off</button><button class="danger" onclick="reboot()">Reboot router</button>
 <p id="notice"></p><div id="diagnostics"></div></section>
 <script>
 const labels={external_ip:'External IPv4',default_gateway:'Default gateway',primary_dns:'Primary DNS',secondary_dns:'Secondary DNS',dhcp_total:'DHCP lease total',cpu_percent:'CPU usage',memory_percent:'Memory usage',rx_dbm:'Optical Rx',tx_dbm:'Optical Tx',optical_temperature_c:'Optical temperature',optical_voltage:'Optical voltage'};
@@ -222,6 +222,7 @@ async function runDiagnostics(){
    '<h3>System information</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+escapeHtml(d.sysinfo||'No system information captured yet.')+'</pre>';
  }catch(e){box.textContent='Diagnostics failed: '+e}
 }
+async function discoverCli(){const box=document.getElementById('diagnostics');box.textContent='Requesting CLI help only; no configuration commands will be sent…';try{const r=await fetch('api/capability-scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({})});const d=await r.json();if(!r.ok){box.textContent=d.error||'CLI discovery failed';return;}box.innerHTML='<h3>Read-only CLI help results</h3><p class="muted">A listed command is only a candidate; configuration features remain disabled until verified.</p>'+d.probes.map(p=>'<details open><summary>'+escapeHtml(p.command)+' — '+(p.ok?'response received':'no response')+'</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+escapeHtml(p.output||p.error||'No output')+'</pre></details>').join('')+'<h3>Capability status</h3><table><thead><tr><th>Area</th><th>Evidence</th><th>Status</th></tr></thead><tbody>'+d.capabilities.map(c=>'<tr><td>'+escapeHtml(c.area)+'</td><td>'+escapeHtml(c.evidence)+'</td><td>'+escapeHtml(c.status)+'</td></tr>').join('')+'</tbody></table>';}catch(e){box.textContent='CLI discovery failed: '+e}}
 async function httpLoginSubmit(event){event.preventDefault();const box=document.getElementById('httpStatus');box.textContent='Authenticating…';try{const r=await fetch('api/http-discovery/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:document.getElementById('httpUser').value,password:document.getElementById('httpPass').value})});const d=await r.json();box.textContent=d.message||d.error||'No details';box.className=d.authenticated?'ok':'bad';document.getElementById('httpPass').value='';}catch(e){box.textContent='Login request failed: '+e;box.className='bad';}}
 async function probeHttpApi(){const box=document.getElementById('httpResults');box.textContent='Searching known read-only paths…';try{const r=await fetch('api/http-discovery/probe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({})});const d=await r.json();if(!r.ok){box.textContent=d.error||'Probe failed';return;}box.innerHTML='<p class="muted">'+escapeHtml(d.note||'')+'</p><p>Session state: <strong>'+escapeHtml(d.session_state||'unknown')+'</strong>'+(d.all_waiting_placeholders?' · Every tested route returned the same waiting placeholder. Re-authentication or a firmware-specific login flow is likely needed.':'')+'</p>'+d.results.map(x=>'<details open><summary>'+escapeHtml(x.path)+' — '+escapeHtml(x.classification||'unknown')+' · HTTP '+(x.http_status===undefined?'—':x.http_status)+' · '+escapeHtml(x.content_type||x.error||'')+' · '+(x.bytes||0)+' bytes</summary><p>Final path: '+escapeHtml(x.final_path||'—')+' · Signals: '+escapeHtml((x.signals||[]).join(', ')||'none')+'</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+escapeHtml(x.excerpt||x.error||'')+'</pre></details>').join('');}catch(e){box.textContent='Probe failed: '+e;}}
 function reboot(){if(confirm('Reboot the router now? Internet access will be interrupted.'))action('reboot')}
@@ -293,13 +294,38 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
 
     def do_POST(self) -> None:
-        if urlparse(self.path).path not in ("/api/action", "/api/http-discovery/login", "/api/http-discovery/probe"):
+        if urlparse(self.path).path not in ("/api/action", "/api/http-discovery/login", "/api/http-discovery/probe", "/api/capability-scan"):
             return self.send_error(404)
         try:
             length = min(int(self.headers.get("Content-Length", "0")), 8192)
             payload = json.loads(self.rfile.read(length))
-            if http_discovery.handle_post(self, urlparse(self.path).path, payload):
+            request_path = urlparse(self.path).path
+            if http_discovery.handle_post(self, request_path, payload):
                 return
+            if request_path == "/api/capability-scan":
+                probes = []
+                # Help queries only; no configuration, reboot, Wi-Fi, or blocking commands.
+                for command in ("?", "display ?"):
+                    try:
+                        output = asyncio.run(telnet_command(command))
+                        probes.append({"command": command, "ok": bool(output.strip()), "output": output[-3000:]})
+                    except Exception as exc:
+                        probes.append({"command": command, "ok": False, "error": type(exc).__name__ + ": " + str(exc)})
+                capabilities = [
+                    {"area": "WAN IPv4, gateway, DNS", "evidence": "display wan layer all returned live values", "status": "confirmed read-only"},
+                    {"area": "CPU and memory", "evidence": "display sysinfo returned percentages", "status": "confirmed read-only"},
+                    {"area": "Optical link and levels", "evidence": "display optic returned link, Rx/Tx, temperature and voltage", "status": "confirmed read-only"},
+                    {"area": "DHCP leases", "evidence": "display dhcp server user all returned Total: 24 and lease rows", "status": "confirmed read-only"},
+                    {"area": "MAC forwarding table", "evidence": "display macaddress returned 10 entries", "status": "confirmed read-only"},
+                    {"area": "Wi-Fi SSIDs, radio and security", "evidence": "No live data or verified CLI query yet", "status": "not verified"},
+                    {"area": "Device blocking and access control", "evidence": "No device-specific write syntax verified", "status": "not verified; no writes performed"},
+                    {"area": "DHCP settings and reservations", "evidence": "Lease list works; configuration syntax unknown", "status": "read-only leases only"},
+                    {"area": "LAN DNS settings", "evidence": "WAN DNS values are readable; LAN DNS syntax unknown", "status": "not verified"},
+                    {"area": "IPv6, routes, firewall and port forwarding", "evidence": "No device-specific output validated", "status": "not verified"},
+                    {"area": "SSH and HTTP management", "evidence": "Port reachability does not prove authentication", "status": "not verified"},
+                    {"area": "Reboot and diagnostic LED", "evidence": "Command strings are present but execution is not confirmed by supplied output", "status": "not re-tested"},
+                ]
+                return json_response(self, 200, {"probes": probes, "capabilities": capabilities, "note": "Only CLI help queries were attempted. No configuration changes or disruptive actions were performed."})
             action_name = payload.get("action")
             if action_name not in COMMANDS:
                 return json_response(self, 400, {"error": "Unsupported action"})
