@@ -1,24 +1,40 @@
-# Huawei HS8545M — Home Assistant Add-on
+# Huawei HS8545M — standalone monitor and control add-on
 
-This add-on bundles the **Huawei WAP Control** custom integration from [bieskholodov/Huawei-HS8545M](https://github.com/bieskholodov/Huawei-HS8545M). It installs the integration into Home Assistant's configuration directory and provides an Ingress status page.
+This add-on is a standalone web application for monitoring and carefully administering a Huawei HS8545M ONT/router. It does **not** install, bundle, or depend on the separate Home Assistant custom integration in [bieskholodov/Huawei-HS8545M](https://github.com/bieskholodov/Huawei-HS8545M).
 
 ## Install
 
-1. Add repository `https://github.com/bieskholodov/ha-addon` in **Settings → Add-ons → Add-on Store → ⋮ → Repositories**.
+1. Add `https://github.com/bieskholodov/ha-addon` under **Settings → Add-ons → Add-on Store → ⋮ → Repositories**.
 2. Refresh the store and install **Huawei HS8545M**.
-3. Keep **Install integration automatically** enabled and start the add-on.
-4. Open the **Huawei Router** sidebar panel and confirm the integration is installed.
-5. Restart Home Assistant.
-6. Open **Settings → Devices & services → Add integration**, search for **Huawei WAP Control**, and enter the router's address and Telnet credentials.
+3. In the add-on options, enter the router's LAN address, Telnet username, and password.
+4. Start the add-on and open the **Huawei Router** sidebar panel.
+
+## Current features
+
+- Read-only polling of system information, WAN information, optical statistics, MAC table, and DHCP user output.
+- CPU/memory usage, optical Rx/Tx, temperature/voltage, and external IPv4 where the firmware output contains the expected fields.
+- Diagnostic LED on/off and router reboot using the commands already validated for this device.
+- Protocol diagnostics for standard management ports: Telnet (23), SSH (22), HTTP (80), and HTTPS (443).
+- Read-only command evidence from the most recent successful polling cycle.
+
+## Connection and security notes
+
+- The add-on currently uses Telnet for CLI access. Telnet is unencrypted; keep it restricted to the trusted home LAN or an authenticated VPN.
+- The diagnostics page checks TCP port reachability only. An open port does not prove that authentication works or that a configuration feature is supported.
+- SSH, HTTP-based management, Wi-Fi changes, device blocking, DHCP/DNS edits, and other configuration writes must be verified against the exact router firmware before being enabled in this app.
+- Do not expose Telnet or the add-on's direct web port to the public internet. Prefer Home Assistant Ingress on the local network and access over a VPN for remote use.
+- Do not run unverified CLI commands or factory-reset operations. Keep router credentials private.
 
 ## Options
 
-- `install_integration` (default `true`): install only if no integration folder exists.
-- `update_existing` (default `false`): replace existing integration files on startup after backing them up under `/data/backups`.
-- The sidebar's **Install / update integration** button explicitly requests an update and backs up existing files first.
+- `host`: router's LAN IP or hostname.
+- `port`: Telnet port (normally 23).
+- `username` / `password`: router credentials.
+- `scan_interval`: polling interval in seconds.
+- `command_timeout`: CLI command timeout in seconds.
 
-The add-on does not reset router settings or modify stored integration credentials. Existing files are not overwritten during ordinary startup. After any integration update, restart Home Assistant.
+## Firmware differences
 
-The bundled integration supports sensors, connected-device tracking, diagnostic LED control, and reboot/update buttons subject to router firmware/Telnet support. Automated checks cannot replace testing against a physical HS8545M router.
+Huawei and ISP-customized firmware builds can expose different commands, menus, and permissions. Treat the actual response from the target device as authoritative; generic manuals and open TCP ports are not enough to confirm a write operation.
 
-License: MIT. The integration is maintained in the upstream repository linked above.
+License: MIT.
