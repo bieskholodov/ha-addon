@@ -149,9 +149,8 @@ def handle_post(handler, path: str, payload: dict) -> bool:
             # vendor-specific challenge scripts rather than literal "username".
             login_markers = (
                 "login.css", "safelogin.js", "rndsecurityformat.js",
-                "failstat", "function submitform", "name=\\"username\\"",
-                "name=\\"password\\"", "name=\\"UserName\\"".lower(),
-                "name=\\"PassWord\\"".lower(), "login.cgi",
+                "failstat", "function submitform", 'name="username"',
+                'name="password"', "login.cgi",
             )
             login_form = any(marker in check_lower for marker in login_markers) and (
                 "password" in check_lower or "passwd" in check_lower or
