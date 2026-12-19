@@ -2,7 +2,7 @@ ARG BUILD_FROM
 FROM $BUILD_FROM
 
 ARG BUILD_ARCH
-ARG CACHE_BUST=20261220
+ARG CACHE_BUST=20261221
 
 RUN echo "Build date: ${CACHE_BUST}" \
     && rm -f /etc/dpkg/dpkg.cfg.d/* \
