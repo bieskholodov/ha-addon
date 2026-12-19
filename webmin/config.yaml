@@ -1,6 +1,6 @@
 name: "Webmin"
 description: "Web interface for managing Samba, SSH, FTP, NFS, and Cron"
-version: "2.7131"
+version: "2.7132"
 slug: "webmin"
 url: "https://github.com/bieskholodov/ha-addon/"
 init: false
