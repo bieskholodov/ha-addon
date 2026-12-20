@@ -58,7 +58,7 @@ fi
 
 # Генерация ganesha.conf из настроек аддона (если задан список nfs_exports) или создание шаблона
 if bashio::config.has_value 'nfs_exports'; then
-    printf "NFS_Core_Param {\n    mount_path_pseudo = true;\n    Enable_NLM = false;\n    Enable_RQUOTA = false;\n    Protocols = 3, 4;\n}\n" > "$P/etc_ganesha/ganesha.conf"
+    printf "NFS_Core_Param {\n    mount_path_pseudo = true;\n    Enable_NLM = false;\n    Enable_RQUOTA = false;\n    Enable_DBUS = false;\n    Protocols = 3, 4;\n    allow_set_io_flusher_fail = true;\n}\n" > "$P/etc_ganesha/ganesha.conf"
     id=1
     for export_item in $(bashio::config 'nfs_exports|keys'); do
         EXP_PATH=$(bashio::config "nfs_exports[${export_item}].path")
@@ -72,7 +72,7 @@ if bashio::config.has_value 'nfs_exports'; then
         id=$((id+1))
     done
 elif [ ! -f "$P/etc_ganesha/ganesha.conf" ]; then
-    printf "NFS_Core_Param {\n    mount_path_pseudo = true;\n    Enable_NLM = false;\n    Enable_RQUOTA = false;\n    Protocols = 3, 4;\n}\n" > "$P/etc_ganesha/ganesha.conf"
+    printf "NFS_Core_Param {\n    mount_path_pseudo = true;\n    Enable_NLM = false;\n    Enable_RQUOTA = false;\n    Enable_DBUS = false;\n    Protocols = 3, 4;\n    allow_set_io_flusher_fail = true;\n}\n" > "$P/etc_ganesha/ganesha.conf"
     id=1
     for s in media share; do
         mkdir -p "/$s"
@@ -80,6 +80,7 @@ elif [ ! -f "$P/etc_ganesha/ganesha.conf" ]; then
         id=$((id+1))
     done
 fi
+
 
 # 3. Пароль root и настройка Webmin (с сохранением 2FA TOTP)
 PASS=$(bashio::config 'password')
