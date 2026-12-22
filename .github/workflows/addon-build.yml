@@ -32,7 +32,9 @@ jobs:
           - dir: webmin
             image: webmin
             platforms: linux/amd64
-            build_args: "BUILD_FROM=ghcr.io/hassio-addons/debian-base/amd64:stable"
+            build_args: |
+              BUILD_FROM=ghcr.io/hassio-addons/debian-base/amd64:stable
+              BUILD_ARCH=amd64
     steps:
       - name: Checkout
         uses: actions/checkout@v4
