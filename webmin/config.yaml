@@ -3,6 +3,7 @@ description: "Web interface for managing Samba, SSH, FTP, NFS, and Cron"
 version: "2.7135"
 slug: "webmin"
 url: "https://github.com/bieskholodov/ha-addon/"
+image: "ghcr.io/bieskholodov/{arch}-addon-webmin"
 init: false
 host_network: true
 udev: true
