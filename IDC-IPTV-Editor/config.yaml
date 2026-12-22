@@ -7,7 +7,6 @@ image: "ghcr.io/bieskholodov/idc-iptv-editor"
 init: false
 arch:
   - amd64
-  - aarch64
 startup: services
 boot: auto
 ingress: true
