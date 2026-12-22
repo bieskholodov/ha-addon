@@ -3,6 +3,7 @@ version: "5.6.23"
 slug: "amnezia_wg_easy"
 description: "AmneziaWG VPN server with client management and web UI"
 url: "https://github.com/bieskholodov/ha-addon/"
+image: "ghcr.io/bieskholodov/{arch}-addon-Amnezia"
 init: false
 hassio_api: true
 arch:
