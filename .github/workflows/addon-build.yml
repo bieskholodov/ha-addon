@@ -27,7 +27,7 @@ jobs:
             build_args: ""
           - dir: XFCE
             image: webtop-ru
-            platforms: linux/amd64,linux/arm64
+            platforms: linux/amd64
             build_args: ""
           - dir: webmin
             image: webmin
