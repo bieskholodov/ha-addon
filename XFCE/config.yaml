@@ -15,7 +15,6 @@ url: "https://github.com/bieskholodov/ha-addon/"
 image: "ghcr.io/bieskholodov/{arch}-addon-webtop_ru"
 arch:
   - amd64
-  - aarch64
 startup: services
 boot: manual
 ports:
