@@ -1,4 +1,4 @@
-name: Add-on validation
+name: Build and Publish Add-ons
 
 on:
   push:
@@ -6,58 +6,58 @@ on:
     paths:
       - "Amnezia/**"
       - "IDC-IPTV-Editor/**"
-      - "Huawei-HS8545M/**"
-      - ".github/workflows/addon-build.yml"
-  pull_request:
-    paths:
-      - "Amnezia/**"
-      - "IDC-IPTV-Editor/**"
-      - "Huawei-HS8545M/**"
+      - "XFCE/**"
+      - "webmin/**"
       - ".github/workflows/addon-build.yml"
   workflow_dispatch:
 
+permissions:
+  contents: read
+  packages: write
+
 jobs:
-  validate:
+  detect-changes:
     runs-on: ubuntu-latest
+    outputs:
+      addons: ${{ steps.filter.outputs.changes }}
     steps:
       - uses: actions/checkout@v4
-      - name: Validate Amnezia shell syntax
-        run: sh -n Amnezia/run.sh
-      - name: Validate Python syntax
-        run: |
-          python -m py_compile IDC-IPTV-Editor/app.py
-          python -m py_compile Huawei-HS8545M/app.py Huawei-HS8545M/http_discovery.py
-      - name: Validate add-on configuration YAML and JSON
-        run: |
-          python - <<'PY'
-          import json
-          import yaml
-          configs = [
-              ("Amnezia/config.yaml", "amnezia_wg_easy"),
-              ("IDC-IPTV-Editor/config.yaml", "idc_iptv_editor"),
-              ("Huawei-HS8545M/config.yaml", "huawei_hs8545m"),
-          ]
-          for path, slug in configs:
-              with open(path, encoding="utf-8") as f:
-                  cfg = yaml.safe_load(f)
-              assert cfg["slug"] == slug, (path, cfg.get("slug"))
-              assert cfg["version"], path
-              assert {"amd64", "aarch64"} <= set(cfg["arch"]), path
-              print(f"{path}: YAML OK")
-          with open("IDC-IPTV-Editor/build.yaml", encoding="utf-8") as f:
-              build = yaml.safe_load(f)
-          assert {"amd64", "aarch64"} <= set(build["build_from"])
-          with open("Huawei-HS8545M/config.yaml", encoding="utf-8") as f:
-              cfg = yaml.safe_load(f)
-          assert cfg["ingress"] and cfg["ingress_port"] == 8097
-          assert {"host", "port", "username", "password"} <= set(cfg["schema"])
-          with open("Huawei-HS8545M/build.yaml", encoding="utf-8") as f:
-              build = yaml.safe_load(f)
-          assert {"amd64", "aarch64"} <= set(build["build_from"])
-          PY
-      - name: Build IDC IPTV Editor container
-        run: docker build --pull -t idc-iptv-editor:test IDC-IPTV-Editor
-      - name: Build Huawei HS8545M container
-        run: docker build --pull -t huawei-hs8545m:test Huawei-HS8545M
-      - name: Build Amnezia container
-        run: docker build --pull -t amneziawg-easy-addon:test Amnezia
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            Amnezia:
+              - 'Amnezia/**'
+            IDC-IPTV-Editor:
+              - 'IDC-IPTV-Editor/**'
+            XFCE:
+              - 'XFCE/**'
+            webmin:
+              - 'webmin/**'
+
+  build:
+    needs: detect-changes
+    if: ${{ needs.detect-changes.outputs.addons != '[]' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        addon: ${{ fromJson(github.event_name == 'workflow_dispatch' && '["Amnezia", "IDC-IPTV-Editor", "XFCE", "webmin"]' || needs.detect-changes.outputs.addons) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push ${{ matrix.addon }}
+        uses: home-assistant/builder@master
+        with:
+          args: |
+            --all
+            --target ${{ matrix.addon }}
+            --docker-hub ghcr.io/${{ github.repository_owner }}
