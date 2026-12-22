@@ -25,7 +25,6 @@ privileged:
   - DAC_READ_SEARCH
 webui: "[PROTO:ssl]://[HOST]:[PORT:10000]"
 arch:
-  - aarch64
   - amd64
 map:
   - config:rw
