@@ -11,6 +11,8 @@ ingress: true
 ingress_port: 3000
 panel_icon: "mdi:monitor"
 panel_title: "Рабочий стол"
+url: "https://github.com/bieskholodov/ha-addon/"
+image: "ghcr.io/bieskholodov/{arch}-addon-XFCE"
 arch:
   - amd64
   - aarch64
