@@ -15,48 +15,57 @@ permissions:
   packages: write
 
 jobs:
-  detect-changes:
-    runs-on: ubuntu-latest
-    outputs:
-      addons: ${{ steps.filter.outputs.changes }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dorny/paths-filter@v3
-        id: filter
-        with:
-          filters: |
-            Amnezia:
-              - 'Amnezia/**'
-            XFCE:
-              - 'XFCE/**'
-            webmin:
-              - 'webmin/**'
-
   build:
-    needs: detect-changes
-    if: ${{ needs.detect-changes.outputs.addons != '[]' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        addon: ${{ fromJson(github.event_name == 'workflow_dispatch' && '["Amnezia", "XFCE", "webmin"]' || needs.detect-changes.outputs.addons) }}
+        include:
+          - dir: Amnezia
+            image: amnezia-wg-easy
+          - dir: XFCE
+            image: webtop-ru
+          - dir: webmin
+            image: webmin
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Login to GitHub Container Registry
+      - name: Read version from config.yaml
+        id: cfg
+        run: |
+          VER=$(python3 -c 'import yaml; print(yaml.safe_load(open("${{ matrix.dir }}/config.yaml"))["version"])')
+          echo "version=$VER" >> $GITHUB_OUTPUT
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push ${{ matrix.addon }}
-        uses: home-assistant/builder@master
+      - name: Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
         with:
-          args: |
-            --amd64
-            --aarch64
-            --addon
-            --target ${{ matrix.addon }}
-            --docker-hub ghcr.io/${{ github.repository_owner }}
+          images: ghcr.io/bieskholodov/${{ matrix.image }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=${{ steps.cfg.outputs.version }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: ./${{ matrix.dir }}
+          file: ./${{ matrix.dir }}/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          provenance: false
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
