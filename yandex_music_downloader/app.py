@@ -30,7 +30,8 @@ state = {
     "is_running": False,
     "stop_requested": False,
     "logs": [],
-    "progress": {"current": 0, "total": 0}
+    "progress": {"current": 0, "total": 0},
+    "current_track": ""
 }
 
 
@@ -77,6 +78,8 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
     state["stop_requested"] = False
     state["logs"] = []
     state["progress"] = {"current": 0, "total": 0}
+    state["current_track"] = "Подготовка…"
+    add_log("Задача запущена. Подготавливаю загрузчик…")
 
     token = settings.get("token", "").strip()
     save_dir = settings.get("save_dir", "/media/YandexLiked").strip()
@@ -89,6 +92,7 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
     if not token:
         add_log("ОШИБКА: Не задан OAuth-токен Яндекс Музыки!")
         state["is_running"] = False
+        state["current_track"] = ""
         return
 
     os.makedirs(save_dir, exist_ok=True)
@@ -113,17 +117,21 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
                 return
             state["progress"] = {"current": 1, "total": 1}
             add_log(f"Запуск загрузки по ссылке: {custom_url}")
+            state["current_track"] = "Загрузка по ссылке"
             cmd = base_cmd + ["--url", custom_url]
-            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
             for line in proc.stdout:
                 if state["stop_requested"]:
                     proc.terminate()
-                    add_log("Загрузка остановлена пользователем.")
+                    add_log("Отправлена команда остановки загрузчику.")
                     break
                 if line.strip():
                     add_log(line.strip())
-            proc.wait()
-            add_log("Обработка ссылки завершена.")
+            code = proc.wait()
+            if code == 0:
+                add_log("✓ Загрузка по ссылке завершилась успешно.")
+            else:
+                add_log(f"✗ Загрузчик завершился с кодом {code}. Проверьте сообщения выше.")
 
         elif mode in ("all_likes", "selected_likes"):
             tracks_to_download = selected_tracks
@@ -145,20 +153,34 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
                     add_log("Загрузка остановлена пользователем.")
                     break
                 state["progress"]["current"] = idx
-                add_log(f"[{idx}/{total}] Трек {track_arg}...")
+                state["current_track"] = str(track_arg)
+                add_log(f"[{idx}/{total}] Начинаю трек {track_arg}")
                 cmd = base_cmd + ["--track-id", str(track_arg)]
-                res = subprocess.run(cmd, capture_output=True, text=True)
-                if res.returncode != 0 and res.stderr:
-                    err_line = res.stderr.strip().splitlines()[-1]
-                    add_log(f"Ошибка на треке {track_arg}: {err_line}")
+                proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+                for line in proc.stdout:
+                    if line.strip():
+                        add_log(line.strip())
+                    if state["stop_requested"]:
+                        proc.terminate()
+                        add_log("Отправлена команда остановки текущего трека.")
+                        break
+                code = proc.wait()
+                if code == 0:
+                    add_log(f"✓ Трек {idx}/{total} обработан.")
+                else:
+                    add_log(f"✗ Ошибка загрузчика на треке {track_arg}: код завершения {code}.")
 
             if not state["stop_requested"]:
-                add_log("Синхронизация завершена!")
+                add_log("✓ Очередь обработана. Проверьте раздел «Скачанные файлы» для подтверждения результата.")
+            else:
+                add_log("Задача остановлена. Часть треков могла успеть скачаться.")
 
     except Exception as e:
         add_log(f"Критическая ошибка: {e}")
     finally:
         state["is_running"] = False
+        state["current_track"] = ""
+        add_log("Задача завершена.")
 
 
 @app.route("/")
