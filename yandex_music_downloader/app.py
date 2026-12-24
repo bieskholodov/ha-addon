@@ -267,7 +267,6 @@ def api_files_delete():
         if str(target).startswith(str(save_dir)) and target.is_file():
             target.unlink()
             deleted += 1
-            # Удаляем пустые родительские папки до save_dir
             parent = target.parent
             while parent != save_dir and parent.exists():
                 try:
@@ -291,3 +290,4 @@ def api_files_stream():
 
 
 if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=8099)
