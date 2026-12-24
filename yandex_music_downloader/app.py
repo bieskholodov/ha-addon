@@ -6,7 +6,7 @@ from pathlib import Path
 from flask import Flask, render_template, request, jsonify, send_file
 from yandex_music import Client
 
-app = Flask(__name__, template_folder=".")
+app = Flask(__name__, template_folder="/templates")
 
 SETTINGS_FILE = "/data/ui_settings.json"
 DEFAULT_TOKEN = os.environ.get("YMD_TOKEN", "").strip()
@@ -198,7 +198,7 @@ def api_download():
     data = request.json or {}
     mode = data.get("mode", "all_likes")
     selected_tracks = data.get("tracks", [])
-    custom_url = data.get("url", "").strip()
+    custom_url = str(data.get("url", "")).strip()
     settings = load_settings()
 
     t = threading.Thread(
