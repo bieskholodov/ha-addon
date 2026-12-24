@@ -2,6 +2,8 @@ import os
 import json
 import threading
 import subprocess
+import time
+from datetime import datetime
 from pathlib import Path
 from flask import Flask, render_template, request, jsonify, send_file, abort
 from yandex_music import Client
@@ -43,7 +45,9 @@ def load_settings():
         "embed_cover": True,
         "skip_existing": True,
         "path_pattern": "#album-artist/#album/#number - #title",
-        "lyrics_format": "none"
+        "lyrics_format": "none",
+        "schedule_enabled": False,
+        "schedule_time": "03:00"
     }
     if os.path.exists(SETTINGS_FILE):
         try:
@@ -181,6 +185,33 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
         state["is_running"] = False
         state["current_track"] = ""
         add_log("Задача завершена.")
+
+
+
+def scheduled_sync_worker():
+    """Start one automatic likes sync per day at the configured local time."""
+    last_started_date = None
+    while True:
+        try:
+            settings = load_settings()
+            now = datetime.now()
+            scheduled_time = str(settings.get("schedule_time", "03:00"))
+            enabled = settings.get("schedule_enabled", False) in (True, "true", "True", 1, "1")
+            if enabled and now.strftime("%H:%M") == scheduled_time and last_started_date != now.date():
+                last_started_date = now.date()
+                if state["is_running"]:
+                    add_log("Автосинхронизация пропущена: загрузчик уже занят.")
+                else:
+                    add_log("Запуск ежедневной автосинхронизации «Мне нравится».")
+                    t = threading.Thread(
+                        target=run_download_worker,
+                        args=("all_likes", [], "", settings),
+                        daemon=True
+                    )
+                    t.start()
+        except Exception as e:
+            app.logger.exception("Scheduled sync check failed: %s", e)
+        time.sleep(20)
 
 
 @app.route("/")
@@ -362,4 +393,5 @@ def api_files_stream():
 
 
 if __name__ == "__main__":
+    threading.Thread(target=scheduled_sync_worker, daemon=True, name="daily-sync-scheduler").start()
     app.run(host="0.0.0.0", port=8099, threaded=True)
