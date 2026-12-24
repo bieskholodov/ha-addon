@@ -1,7 +1,7 @@
 name: "Yandex Music Liked Downloader"
 description: "Загрузка избранных треков (Мне нравится) из Яндекс Музыки в папку /media"
 url: "https://github.com"
-version: "1.0.1"
+version: "1.0.2"
 slug: "yandex_music_downloader"
 init: false
 arch:
