@@ -3,7 +3,7 @@ import json
 import threading
 import subprocess
 from pathlib import Path
-from flask import Flask, render_template, request, jsonify, send_file
+from flask import Flask, render_template, request, jsonify, send_file, abort
 from yandex_music import Client
 
 app = Flask(__name__, template_folder="/templates")
@@ -184,7 +184,8 @@ def api_likes():
                 "title": tr.title or "Без названия",
                 "artists": artists,
                 "album": album_title,
-                "duration_ms": tr.duration_ms or 0
+                "duration_ms": tr.duration_ms or 0,
+                "cover": (tr.albums[0].cover_uri.replace("%%", "400x400") if tr.albums and tr.albums[0].cover_uri else "")
             })
         return jsonify({"tracks": result, "total": len(result)})
     except Exception as e:
@@ -245,10 +246,18 @@ def api_files():
                 files_list.append({
                     "path": rel_p,
                     "name": fname,
-                    "size_mb": round(size_b / (1024 * 1024), 2)
+                    "size_mb": round(size_b / (1024 * 1024), 2),
+                    "modified": int(full_p.stat().st_mtime),
+                    "cover": "/api/files/cover?path=" + __import__("urllib.parse", fromlist=["quote"]).quote(rel_p)
                 })
 
-    files_list.sort(key=lambda x: x["path"])
+    sort = request.args.get("sort", "name")
+    if sort == "newest":
+        files_list.sort(key=lambda x: x["modified"], reverse=True)
+    elif sort == "largest":
+        files_list.sort(key=lambda x: x["size_mb"], reverse=True)
+    else:
+        files_list.sort(key=lambda x: x["name"].casefold())
     return jsonify({
         "files": files_list,
         "total_size_mb": round(total_bytes / (1024 * 1024), 2)
@@ -276,6 +285,31 @@ def api_files_delete():
                     break
 
     return jsonify({"status": "ok", "deleted": deleted})
+
+
+@app.route("/api/files/cover", methods=["GET"])
+def api_files_cover():
+    settings = load_settings()
+    save_dir = Path(settings.get("save_dir", "/media/YandexLiked")).resolve()
+    target = (save_dir / request.args.get("path", "")).resolve()
+    if not target.is_file() or not target.is_relative_to(save_dir):
+        abort(404)
+    try:
+        from mutagen import File as MutagenFile
+        from flask import Response
+        audio = MutagenFile(str(target))
+        if audio and getattr(audio, "tags", None):
+            for tag in audio.tags.values():
+                if getattr(tag, "FrameID", "") == "APIC" and getattr(tag, "data", None):
+                    return Response(tag.data, mimetype=getattr(tag, "mime", "image/jpeg"))
+            covr = audio.tags.get("covr")
+            if covr:
+                return Response(bytes(covr[0]), mimetype="image/jpeg")
+        if audio and getattr(audio, "pictures", None):
+            return Response(audio.pictures[0].data, mimetype=audio.pictures[0].mime or "image/jpeg")
+    except Exception as e:
+        app.logger.debug("Cover read failed: %s", e)
+    abort(404)
 
 
 @app.route("/api/files/stream", methods=["GET"])
