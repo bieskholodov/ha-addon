@@ -47,7 +47,8 @@ def load_settings():
         "path_pattern": "#album-artist/#album/#number - #title",
         "lyrics_format": "none",
         "schedule_enabled": False,
-        "schedule_time": "03:00"
+        "schedule_time": "03:00",
+        "delete_unliked": False
     }
     if os.path.exists(SETTINGS_FILE):
         try:
@@ -77,6 +78,61 @@ def add_log(msg):
     print(msg, flush=True)
 
 
+
+def _normalise_tag(value):
+    return " ".join(str(value or "").casefold().strip().split())
+
+
+def remove_unliked_files(save_dir, liked_tracks):
+    """Delete audio files in the configured library that no longer match a liked track."""
+    from mutagen import File as MutagenFile
+
+    liked_signatures = set()
+    for track in liked_tracks:
+        title = _normalise_tag(getattr(track, "title", ""))
+        artists = getattr(track, "artists", None) or []
+        artist = _normalise_tag(", ".join(getattr(item, "name", "") for item in artists))
+        if title and artist:
+            liked_signatures.add((title, artist))
+
+    if not liked_signatures:
+        add_log("Удаление не выполнено: список избранного пуст или не удалось определить метаданные. Файлы сохранены.")
+        return
+
+    root = Path(save_dir).resolve()
+    audio_exts = {".flac", ".mp3", ".m4a", ".aac", ".ogg", ".wav"}
+    removed = 0
+    skipped = 0
+    for path in root.rglob("*"):
+        if not path.is_file() or path.suffix.lower() not in audio_exts:
+            continue
+        try:
+            audio = MutagenFile(str(path), easy=True)
+            tags = audio.tags if audio else None
+            if not tags:
+                skipped += 1
+                continue
+            title_values = tags.get("title", [])
+            artist_values = tags.get("artist", []) or tags.get("albumartist", [])
+            title = _normalise_tag(title_values[0] if title_values else "")
+            artist = _normalise_tag(", ".join(artist_values) if artist_values else "")
+            if not title or not artist:
+                skipped += 1
+                continue
+            if (title, artist) not in liked_signatures:
+                path.unlink()
+                removed += 1
+                for lyric_ext in (".lrc", ".txt"):
+                    sidecar = path.with_suffix(lyric_ext)
+                    if sidecar.is_file():
+                        sidecar.unlink()
+                add_log(f"Удалён трек, которого больше нет в «Мне нравится»: {path.relative_to(root)}")
+        except Exception as e:
+            skipped += 1
+            add_log(f"Не удалось проверить файл {path.name}: {e}")
+    add_log(f"Очистка завершена: удалено аудиофайлов {removed}, пропущено файлов без подходящих метаданных {skipped}.")
+
+
 def run_download_worker(mode, selected_tracks, custom_url, settings):
     state["is_running"] = True
     state["stop_requested"] = False
@@ -90,6 +146,7 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
     quality = str(settings.get("quality", "2"))
     embed_cover = bool(settings.get("embed_cover", True))
     skip_existing = bool(settings.get("skip_existing", True))
+    delete_unliked = bool(settings.get("delete_unliked", False))
     path_pattern = settings.get("path_pattern", "#album-artist/#album/#number - #title").strip()
     lyrics_format = settings.get("lyrics_format", "none").strip()
 
@@ -143,6 +200,13 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
                 add_log("Получение полного списка «Мне нравится» из API...")
                 client = Client(token).init()
                 likes = client.users_likes_tracks()
+                if delete_unliked:
+                    add_log("Проверка локальной медиатеки: удалять файлы, отсутствующие в избранном…")
+                    try:
+                        full_liked_tracks = client.tracks([str(t.id) for t in likes]) if likes else []
+                        remove_unliked_files(save_dir, full_liked_tracks or [])
+                    except Exception as e:
+                        add_log(f"ОШИБКА синхронизации удаления: список избранного не проверен; файлы не очищены. {e}")
                 tracks_to_download = [
                     f"{t.id}:{t.album_id}" if t.album_id else str(t.id)
                     for t in likes
