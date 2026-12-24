@@ -5,7 +5,7 @@
 </style></head><body>
 <h1>🎵 Яндекс Музыка — загрузчик</h1><p class="muted">Загрузка и управление музыкой в медиатеке Home Assistant.</p>
 <section><h2>Настройки</h2>
-<label>OAuth-токен <input id="token" type="password" autocomplete="off" placeholder="Вставьте токен Яндекс Музыки"></label><label>Папка сохранения <input id="save_dir" type="text" value="/media/YandexLiked"></label>
+<label>OAuth-токен <input id="token" type="password" autocomplete="off" placeholder="Вставьте токен Яндекс Музыки"></label><label>Папка сохранения <input id="save_dir" type="text" value="/media/YandexLiked" placeholder="/media/YandexLiked"></label><p class="muted">Укажите полный путь внутри Home Assistant. Рекомендуемый вариант: <code>/media/YandexLiked</code> — эта папка сохраняется в общей медиапапке Home Assistant. Измените путь и нажмите «Сохранить настройки»; новые загрузки пойдут в указанную папку.</p>
 <label>Качество <select id="quality"><option value="2">Lossless / FLAC (если доступно)</option><option value="1">Высокое</option><option value="0">Экономное</option></select></label><label>Шаблон пути <input id="path_pattern" type="text" value="#album-artist/#album/#number - #title"></label>
 <label>Тексты песен <select id="lyrics_format"><option value="none">Не скачивать</option><option value="text">TXT</option><option value="lrc">LRC с таймкодами</option></select></label>
 <label><input id="embed_cover" type="checkbox" checked> Встраивать обложку в аудиофайл</label><label><input id="skip_existing" type="checkbox" checked> Пропускать существующие файлы</label><button id="save">Сохранить настройки</button></section>
