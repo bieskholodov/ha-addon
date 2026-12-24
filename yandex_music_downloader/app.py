@@ -256,6 +256,8 @@ def api_files():
         files_list.sort(key=lambda x: x["modified"], reverse=True)
     elif sort == "largest":
         files_list.sort(key=lambda x: x["size_mb"], reverse=True)
+    elif sort == "artist":
+        files_list.sort(key=lambda x: x["path"].casefold())
     else:
         files_list.sort(key=lambda x: x["name"].casefold())
     return jsonify({
@@ -273,7 +275,7 @@ def api_files_delete():
 
     for rel in paths:
         target = (save_dir / rel).resolve()
-        if str(target).startswith(str(save_dir)) and target.is_file():
+        if target.is_relative_to(save_dir) and target.is_file():
             target.unlink()
             deleted += 1
             parent = target.parent
