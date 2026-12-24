@@ -1,0 +1,22 @@
+configuration:
+  token:
+    name: OAuth-токен Яндекс Музыки
+    description: Токен аккаунта (вида AQAAAA... или y0_AgAAAA...).
+  save_dir:
+    name: Папка для сохранения
+    description: Путь внутри контейнера (рекомендуется /media/YandexLiked).
+  quality:
+    name: Качество аудио
+    description: "0 — AAC 64 кбит/с, 1 — AAC 192 кбит/с, 2 — FLAC (максимальное)."
+  embed_cover:
+    name: Встраивать обложку
+    description: Вшивать изображение обложки альбома в теги аудиофайла.
+  skip_existing:
+    name: Пропускать скачанные треки
+    description: Не скачивать повторно файлы, которые уже есть в папке.
+  path_pattern:
+    name: Шаблон имени и папок
+    description: "Например: #album-artist/#album/#number - #title или #track-artist - #title"
+  lyrics_format:
+    name: Формат текста песен
+    description: "none — не скачивать, text — обычный текст, lrc — караоке с таймкодами."
