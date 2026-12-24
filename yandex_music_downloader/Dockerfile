@@ -5,13 +5,15 @@ RUN apk add --no-cache \
     python3 \
     py3-pip \
     jq \
-    ffmpeg
+    ffmpeg \
+    git
 
 RUN pip3 install --no-cache-dir --break-system-packages \
-    https://github.com
+    git+https://github.com
 
 COPY run.sh /
 COPY sync.py /
 RUN chmod a+x /run.sh /sync.py
 
 CMD [ "/run.sh" ]
+
