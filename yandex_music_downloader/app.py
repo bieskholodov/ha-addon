@@ -5,8 +5,22 @@ import subprocess
 from pathlib import Path
 from flask import Flask, render_template, request, jsonify, send_file, abort
 from yandex_music import Client
+from werkzeug.exceptions import HTTPException
 
 app = Flask(__name__, template_folder="/templates")
+
+@app.errorhandler(Exception)
+def handle_api_error(error):
+    if request.path.startswith("/api/"):
+        if isinstance(error, HTTPException):
+            return jsonify({"error": error.description}), error.code
+        app.logger.exception("API request failed: %s %s", request.method, request.path)
+        return jsonify({"error": "Внутренняя ошибка сервера. Подробности доступны в журнале дополнения."}), 500
+    if isinstance(error, HTTPException):
+        return error
+    app.logger.exception("Page request failed")
+    return "Внутренняя ошибка сервера. Проверьте журнал дополнения.", 500
+
 
 SETTINGS_FILE = "/data/ui_settings.json"
 DEFAULT_TOKEN = os.environ.get("YMD_TOKEN", "").strip()
@@ -320,7 +334,7 @@ def api_files_stream():
     save_dir = Path(settings.get("save_dir", "/media/YandexLiked")).resolve()
     rel = request.args.get("path", "")
     target = (save_dir / rel).resolve()
-    if str(target).startswith(str(save_dir)) and target.is_file():
+    if target.is_relative_to(save_dir) and target.is_file():
         return send_file(target)
     return "Not found", 404
 
