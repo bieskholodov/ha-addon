@@ -9,7 +9,7 @@ RUN apk add --no-cache \
     git
 
 RUN pip3 install --no-cache-dir --break-system-packages \
-    git+https://github.com
+    git+https://github.com/llistochek/yandex-music-downloader/archive/main.zip
 
 COPY run.sh /
 COPY sync.py /
