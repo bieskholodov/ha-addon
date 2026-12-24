@@ -1,0 +1,293 @@
+import os
+import json
+import threading
+import subprocess
+from pathlib import Path
+from flask import Flask, render_template, request, jsonify, send_file
+from yandex_music import Client
+
+app = Flask(__name__)
+
+SETTINGS_FILE = "/data/ui_settings.json"
+DEFAULT_TOKEN = os.environ.get("YMD_TOKEN", "").strip()
+DEFAULT_SAVE_DIR = os.environ.get("YMD_SAVE_DIR", "/media/YandexLiked").strip()
+
+state = {
+    "is_running": False,
+    "stop_requested": False,
+    "logs": [],
+    "progress": {"current": 0, "total": 0}
+}
+
+
+def load_settings():
+    data = {
+        "token": DEFAULT_TOKEN,
+        "save_dir": DEFAULT_SAVE_DIR,
+        "quality": "2",
+        "embed_cover": True,
+        "skip_existing": True,
+        "path_pattern": "#album-artist/#album/#number - #title",
+        "lyrics_format": "none"
+    }
+    if os.path.exists(SETTINGS_FILE):
+        try:
+            with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
+                saved = json.load(f)
+                data.update({k: v for k, v in saved.items() if v != ""})
+        except Exception:
+            pass
+    if DEFAULT_TOKEN and not data.get("token"):
+        data["token"] = DEFAULT_TOKEN
+    return data
+
+
+def save_settings_to_disk(new_data):
+    current = load_settings()
+    current.update(new_data)
+    os.makedirs(os.path.dirname(SETTINGS_FILE), exist_ok=True)
+    with open(SETTINGS_FILE, "w", encoding="utf-8") as f:
+        json.dump(current, f, ensure_ascii=False, indent=2)
+    return current
+
+
+def add_log(msg):
+    state["logs"].append(msg)
+    if len(state["logs"]) > 300:
+        state["logs"] = state["logs"][-300:]
+    print(msg, flush=True)
+
+
+def run_download_worker(mode, selected_tracks, custom_url, settings):
+    state["is_running"] = True
+    state["stop_requested"] = False
+    state["logs"] = []
+    state["progress"] = {"current": 0, "total": 0}
+
+    token = settings.get("token", "").strip()
+    save_dir = settings.get("save_dir", "/media/YandexLiked").strip()
+    quality = str(settings.get("quality", "2"))
+    embed_cover = bool(settings.get("embed_cover", True))
+    skip_existing = bool(settings.get("skip_existing", True))
+    path_pattern = settings.get("path_pattern", "#album-artist/#album/#number - #title").strip()
+    lyrics_format = settings.get("lyrics_format", "none").strip()
+
+    if not token:
+        add_log("ОШИБКА: Не задан OAuth-токен Яндекс Музыки!")
+        state["is_running"] = False
+        return
+
+    os.makedirs(save_dir, exist_ok=True)
+
+    base_cmd = [
+        "yandex-music-downloader",
+        "--token", token,
+        "--quality", quality,
+        "--dir", save_dir,
+        "--path-pattern", path_pattern,
+        "--lyrics-format", lyrics_format
+    ]
+    if embed_cover:
+        base_cmd.append("--embed-cover")
+    if skip_existing:
+        base_cmd.append("--skip-existing")
+
+    try:
+        if mode == "url":
+            if not custom_url:
+                add_log("ОШИБКА: Не указана ссылка для скачивания.")
+                return
+            state["progress"] = {"current": 1, "total": 1}
+            add_log(f"Запуск загрузки по ссылке: {custom_url}")
+            cmd = base_cmd + ["--url", custom_url]
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            for line in proc.stdout:
+                if state["stop_requested"]:
+                    proc.terminate()
+                    add_log("Загрузка остановлена пользователем.")
+                    break
+                if line.strip():
+                    add_log(line.strip())
+            proc.wait()
+            add_log("Обработка ссылки завершена.")
+
+        elif mode in ("all_likes", "selected_likes"):
+            tracks_to_download = selected_tracks
+            if mode == "all_likes":
+                add_log("Получение полного списка «Мне нравится» из API...")
+                client = Client(token).init()
+                likes = client.users_likes_tracks()
+                tracks_to_download = [
+                    f"{t.id}:{t.album_id}" if t.album_id else str(t.id)
+                    for t in likes
+                ]
+
+            total = len(tracks_to_download)
+            state["progress"] = {"current": 0, "total": total}
+            add_log(f"Всего треков в очереди: {total}")
+
+            for idx, track_arg in enumerate(tracks_to_download, 1):
+                if state["stop_requested"]:
+                    add_log("Загрузка остановлена пользователем.")
+                    break
+                state["progress"]["current"] = idx
+                add_log(f"[{idx}/{total}] Трек {track_arg}...")
+                cmd = base_cmd + ["--track-id", str(track_arg)]
+                res = subprocess.run(cmd, capture_output=True, text=True)
+                if res.returncode != 0 and res.stderr:
+                    err_line = res.stderr.strip().splitlines()[-1]
+                    add_log(f"Ошибка на треке {track_arg}: {err_line}")
+
+            if not state["stop_requested"]:
+                add_log("Синхронизация завершена!")
+
+    except Exception as e:
+        add_log(f"Критическая ошибка: {e}")
+    finally:
+        state["is_running"] = False
+
+
+@app.route("/")
+def index():
+    return render_template("index.html")
+
+
+@app.route("/api/settings", methods=["GET", "POST"])
+def api_settings():
+    if request.method == "POST":
+        data = request.json or {}
+        updated = save_settings_to_disk(data)
+        return jsonify({"status": "ok", "settings": updated})
+    return jsonify(load_settings())
+
+
+@app.route("/api/likes", methods=["GET"])
+def api_likes():
+    settings = load_settings()
+    token = settings.get("token", "").strip()
+    if not token:
+        return jsonify({"error": "Сначала укажите и сохраните OAuth-токен в настройках."}), 400
+    try:
+        client = Client(token).init()
+        likes_short = client.users_likes_tracks()
+        track_ids = [f"{t.id}:{t.album_id}" if t.album_id else str(t.id) for t in likes_short]
+        full_tracks = client.tracks(track_ids)
+        result = []
+        for idx, tr in enumerate(full_tracks):
+            artists = ", ".join([a.name for a in tr.artists]) if tr.artists else "Неизвестный исполнитель"
+            album_id = tr.albums[0].id if tr.albums else None
+            album_title = tr.albums[0].title if tr.albums else ""
+            track_arg = f"{tr.id}:{album_id}" if album_id else str(tr.id)
+            result.append({
+                "index": idx + 1,
+                "track_arg": track_arg,
+                "title": tr.title or "Без названия",
+                "artists": artists,
+                "album": album_title,
+                "duration_ms": tr.duration_ms or 0
+            })
+        return jsonify({"tracks": result, "total": len(result)})
+    except Exception as e:
+        return jsonify({"error": f"Не удалось загрузить список лайков: {e}"}), 500
+
+
+@app.route("/api/download", methods=["POST"])
+def api_download():
+    if state["is_running"]:
+        return jsonify({"error": "Загрузка уже выполняется!"}), 409
+    data = request.json or {}
+    mode = data.get("mode", "all_likes")
+    selected_tracks = data.get("tracks", [])
+    custom_url = data.get("url", "").strip()
+    settings = load_settings()
+
+    t = threading.Thread(
+        target=run_download_worker,
+        args=(mode, selected_tracks, custom_url, settings),
+        daemon=True
+    )
+    t.start()
+    return jsonify({"status": "started"})
+
+
+@app.route("/api/stop", methods=["POST"])
+def api_stop():
+    if state["is_running"]:
+        state["stop_requested"] = True
+        add_log("Запрос на остановку загрузки...")
+    return jsonify({"status": "stopping"})
+
+
+@app.route("/api/status", methods=["GET"])
+def api_status():
+    return jsonify(state)
+
+
+@app.route("/api/files", methods=["GET"])
+def api_files():
+    settings = load_settings()
+    save_dir = Path(settings.get("save_dir", "/media/YandexLiked"))
+    if not save_dir.exists():
+        return jsonify({"files": [], "total_size_mb": 0})
+
+    files_list = []
+    total_bytes = 0
+    audio_exts = {".flac", ".mp3", ".m4a", ".aac", ".ogg", ".wav", ".lrc"}
+
+    for root, _, files in os.walk(save_dir):
+        for fname in files:
+            ext = os.path.splitext(fname)[1].lower()
+            if ext in audio_exts:
+                full_p = Path(root) / fname
+                rel_p = str(full_p.relative_to(save_dir))
+                size_b = full_p.stat().st_size
+                total_bytes += size_b
+                files_list.append({
+                    "path": rel_p,
+                    "name": fname,
+                    "size_mb": round(size_b / (1024 * 1024), 2)
+                })
+
+    files_list.sort(key=lambda x: x["path"])
+    return jsonify({
+        "files": files_list,
+        "total_size_mb": round(total_bytes / (1024 * 1024), 2)
+    })
+
+
+@app.route("/api/files/delete", methods=["POST"])
+def api_files_delete():
+    settings = load_settings()
+    save_dir = Path(settings.get("save_dir", "/media/YandexLiked")).resolve()
+    paths = (request.json or {}).get("paths", [])
+    deleted = 0
+
+    for rel in paths:
+        target = (save_dir / rel).resolve()
+        if str(target).startswith(str(save_dir)) and target.is_file():
+            target.unlink()
+            deleted += 1
+            # Удаляем пустые родительские папки до save_dir
+            parent = target.parent
+            while parent != save_dir and parent.exists():
+                try:
+                    parent.rmdir()
+                    parent = parent.parent
+                except OSError:
+                    break
+
+    return jsonify({"status": "ok", "deleted": deleted})
+
+
+@app.route("/api/files/stream", methods=["GET"])
+def api_files_stream():
+    settings = load_settings()
+    save_dir = Path(settings.get("save_dir", "/media/YandexLiked")).resolve()
+    rel = request.args.get("path", "")
+    target = (save_dir / rel).resolve()
+    if str(target).startswith(str(save_dir)) and target.is_file():
+        return send_file(target)
+    return "Not found", 404
+
+
+if __name__ == "__main__":
