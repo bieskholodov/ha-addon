@@ -1,15 +1,15 @@
 name: "Yandex Music Downloader UI"
 description: "Веб-интерфейс для выборочного скачивания и управления музыкой из Яндекс Музыки"
 url: "https://github.com/bieskholodov/ha-addon/"
-version: "2.0.14"
+version: "2.0.15"
 slug: "yandex_music_downloader"
 init: false
 ingress: true
 ingress_port: 8099
 ports:
-  8091/tcp: 8091
+  8099/tcp: 8091
 ports_description:
-  8091/tcp: "Веб-интерфейс загрузчика Яндекс Музыки"
+  8099/tcp: "Веб-интерфейс загрузчика Яндекс Музыки (внешний порт 8091)"
 panel_icon: "mdi:music-box-multiple"
 panel_title: "Яндекс Музыка"
 arch:
