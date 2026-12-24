@@ -1,0 +1,28 @@
+name: "Yandex Music Liked Downloader"
+description: "Загрузка избранных треков (Мне нравится) из Яндекс Музыки в папку /media"
+url: "https://github.com"
+version: "1.0.0"
+slug: "yandex_music_downloader"
+init: false
+arch:
+  - aarch64
+  - amd64
+  - armv7
+map:
+  - media:rw
+options:
+  token: ""
+  save_dir: "/media/YandexLiked"
+  quality: 2
+  embed_cover: true
+  skip_existing: true
+  path_pattern: "#album-artist/#album/#number - #title"
+  lyrics_format: "none"
+schema:
+  token: password
+  save_dir: str
+  quality: list(0|1|2)
+  embed_cover: bool
+  skip_existing: bool
+  path_pattern: str
+  lyrics_format: list(none|text|lrc)
