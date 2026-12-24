@@ -1,1 +1,45 @@
-
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Яндекс Музыка — загрузчик</title>
+<style>
+:root{color-scheme:light dark;font:16px system-ui,sans-serif}body{max-width:960px;margin:0 auto;padding:20px;background:Canvas;color:CanvasText}
+h1{font-size:1.6rem}section{border:1px solid #8886;border-radius:14px;padding:16px;margin:14px 0}label{display:block;margin:10px 0}input,select,button{font:inherit;padding:9px;border-radius:8px;max-width:100%}input[type=text],input[type=password]{width:min(100%,600px)}button{cursor:pointer;margin:4px}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;background:#8881;padding:12px;border-radius:8px}.muted{opacity:.75}#message{min-height:1.5em}
+</style>
+</head>
+<body>
+<h1>🎵 Яндекс Музыка — загрузчик</h1>
+<p class="muted">Скачивание избранных треков в медиатеку Home Assistant.</p>
+<section><h2>Настройки</h2>
+<label>OAuth-токен <input id="token" type="password" autocomplete="off" placeholder="Вставьте токен Яндекс Музыки"></label>
+<label>Папка сохранения <input id="save_dir" type="text" value="/media/YandexLiked"></label>
+<label>Качество <select id="quality"><option value="2">Lossless / FLAC (если доступно)</option><option value="1">Высокое</option><option value="0">Экономное</option></select></label>
+<label>Шаблон пути <input id="path_pattern" type="text" value="#album-artist/#album/#number - #title"></label>
+<label>Тексты песен <select id="lyrics_format"><option value="none">Не скачивать</option><option value="text">TXT</option><option value="lrc">LRC с таймкодами</option></select></label>
+<label><input id="embed_cover" type="checkbox" checked> Встраивать обложку</label>
+<label><input id="skip_existing" type="checkbox" checked> Пропускать существующие файлы</label>
+<button id="save">Сохранить настройки</button>
+</section>
+<section><h2>Загрузка</h2>
+<label>Ссылка на трек, альбом или плейлист <input id="url" type="text" placeholder="https://music.yandex.ru/..."></label>
+<button id="downloadUrl">Скачать по ссылке</button><button id="downloadLikes">Скачать все «Мне нравится»</button><button id="showLikes">Проверить список лайков</button><button id="stop">Остановить</button>
+<p id="message" role="status"></p><p id="progress"></p><pre id="logs">Ожидание запуска…</pre>
+</section>
+<section><h2>Файлы</h2><button id="refreshFiles">Обновить список</button><p id="filesSummary"></p><ul id="files"></ul></section>
+<script>
+const $=id=>document.getElementById(id);
+async function api(path,options={}){const r=await fetch(path,{headers:{'Content-Type':'application/json'},...options});const d=await r.json().catch(()=>({error:'Ответ сервера не является JSON'}));if(!r.ok)throw Error(d.error||('HTTP '+r.status));return d}
+function settings(){return {token:$('token').value,save_dir:$('save_dir').value,quality:$('quality').value,path_pattern:$('path_pattern').value,lyrics_format:$('lyrics_format').value,embed_cover:$('embed_cover').checked,skip_existing:$('skip_existing').checked}}
+async function loadSettings(){try{const s=await api('/api/settings');for(const k of ['token','save_dir','quality','path_pattern','lyrics_format'])if(s[k]!==undefined)$(k).value=s[k];for(const k of ['embed_cover','skip_existing'])$(k).checked=!!s[k]}catch(e){$('message').textContent=e.message}}
+$('save').onclick=async()=>{try{await api('/api/settings',{method:'POST',body:JSON.stringify(settings())});$('message').textContent='Настройки сохранены.'}catch(e){$('message').textContent=e.message}};
+async function start(body){try{const s=await api('/api/settings',{method:'POST',body:JSON.stringify(settings())});await api('/api/download',{method:'POST',body:JSON.stringify(body)});$('message').textContent='Загрузка запущена.'}catch(e){$('message').textContent=e.message}}
+$('downloadUrl').onclick=()=>start({mode:'url',url:$('url').value});
+$('downloadLikes').onclick=()=>start({mode:'all_likes'});
+$('stop').onclick=async()=>{try{await api('/api/stop',{method:'POST',body:'{}'});$('message').textContent='Отправлен запрос на остановку.'}catch(e){$('message').textContent=e.message}};
+$('showLikes').onclick=async()=>{try{const d=await api('/api/likes');$('message').textContent='В аккаунте найдено треков: '+d.total; $('logs').textContent=d.tracks.map(t=>t.index+'. '+t.artists+' — '+t.title+(t.album?' ('+t.album+')':'')).join('\n')}catch(e){$('message').textContent=e.message}};
+async function refreshStatus(){try{const s=await api('/api/status');$('progress').textContent=(s.is_running?'Загрузка выполняется':'Загрузка не выполняется')+' · '+s.progress.current+'/'+s.progress.total;$('logs').textContent=(s.logs||[]).join('\n')||'Лог пуст';$('logs').scrollTop=$('logs').scrollHeight}catch(e){}}
+async function refreshFiles(){try{const d=await api('/api/files');$('filesSummary').textContent=d.files.length+' файлов · '+d.total_size_mb+' МБ';$('files').replaceChildren();for(const f of d.files){const li=document.createElement('li');li.textContent=f.path+' ('+f.size_mb+' МБ) ';const a=document.createElement('a');a.href='/api/files/stream?path='+encodeURIComponent(f.path);a.textContent='Слушать / скачать';a.target='_blank';li.append(a);$('files').append(li)}}catch(e){$('filesSummary').textContent=e.message}}
+$('refreshFiles').onclick=refreshFiles;loadSettings();refreshStatus();refreshFiles();setInterval(refreshStatus,2000);
+</script>
+</body></html>

@@ -6,7 +6,7 @@ from pathlib import Path
 from flask import Flask, render_template, request, jsonify, send_file
 from yandex_music import Client
 
-app = Flask(__name__, template_folder=".")
+app = Flask(__name__, template_folder="/templates")
 
 SETTINGS_FILE = "/data/ui_settings.json"
 DEFAULT_TOKEN = os.environ.get("YMD_TOKEN", "").strip()
@@ -197,8 +197,14 @@ def api_download():
         return jsonify({"error": "Загрузка уже выполняется!"}), 409
     data = request.json or {}
     mode = data.get("mode", "all_likes")
+    if mode not in {"all_likes", "selected_likes", "url"}:
+        return jsonify({"error": "Неизвестный режим загрузки."}), 400
     selected_tracks = data.get("tracks", [])
-    custom_url = data.get("url", "").strip()
+    if not isinstance(selected_tracks, list) or any(not isinstance(x, (str, int)) for x in selected_tracks):
+        return jsonify({"error": "Некорректный список треков."}), 400
+    custom_url = str(data.get("url", "")).strip()
+    if mode == "url" and not custom_url:
+        return jsonify({"error": "Укажите ссылку для скачивания."}), 400
     settings = load_settings()
 
     t = threading.Thread(
@@ -264,7 +270,11 @@ def api_files_delete():
 
     for rel in paths:
         target = (save_dir / rel).resolve()
-        if str(target).startswith(str(save_dir)) and target.is_file():
+        try:
+            target.relative_to(save_dir)
+        except ValueError:
+            continue
+        if target != save_dir and target.is_file():
             target.unlink()
             deleted += 1
             parent = target.parent
@@ -284,7 +294,11 @@ def api_files_stream():
     save_dir = Path(settings.get("save_dir", "/media/YandexLiked")).resolve()
     rel = request.args.get("path", "")
     target = (save_dir / rel).resolve()
-    if str(target).startswith(str(save_dir)) and target.is_file():
+    try:
+        target.relative_to(save_dir)
+    except ValueError:
+        return "Not found", 404
+    if target != save_dir and target.is_file():
         return send_file(target)
     return "Not found", 404
 
