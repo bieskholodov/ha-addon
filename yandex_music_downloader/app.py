@@ -6,20 +6,7 @@ from pathlib import Path
 from flask import Flask, render_template, request, jsonify, send_file
 from yandex_music import Client
 
-
-class IngressMiddleware:
-    def __init__(self, app):
-        self.app = app
-
-    def __call__(self, environ, start_response):
-        ingress_path = environ.get("HTTP_X_INGRESS_PATH", "")
-        if ingress_path:
-            environ["SCRIPT_NAME"] = ingress_path
-        return self.app(environ, start_response)
-
-
 app = Flask(__name__, template_folder=".")
-app.wsgi_app = IngressMiddleware(app.wsgi_app)
 
 SETTINGS_FILE = "/data/ui_settings.json"
 DEFAULT_TOKEN = os.environ.get("YMD_TOKEN", "").strip()
