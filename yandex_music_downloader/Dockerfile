@@ -11,7 +11,7 @@ RUN apk add --no-cache \
 RUN DOMAIN="github.com" && \
     REPO="llistochek/yandex-music-downloader" && \
     curl -fL "https://${DOMAIN}/${REPO}/archive/refs/heads/main.zip" -o /tmp/ymd.zip && \
-    pip3 install --no-cache-dir --break-system-packages flask /tmp/ymd.zip && \
+    pip3 install --no-cache-dir --break-system-packages flask mutagen /tmp/ymd.zip && \
     rm -f /tmp/ymd.zip
 
 COPY run.sh /
