@@ -231,6 +231,7 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
 
             client = core.init_client(token=token, timeout=30, max_try_count=3, retry_delay=2)
             batch_size = 50
+            covers_cache = {}
             for batch_start in range(0, total, batch_size):
                 if state["stop_requested"]:
                     break
@@ -242,11 +243,12 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
                     continue
 
                 # API can omit unavailable tracks; process the returned tracks in their response order.
-                for track in batch_tracks or []:
+                for track_offset, track in enumerate(batch_tracks or []):
                     if state["stop_requested"]:
+
                         add_log("Загрузка остановлена пользователем.")
                         break
-                    idx = batch_start + 1
+                    idx = batch_start + track_offset + 1
                     state["progress"]["current"] = min(idx, total)
                     track_arg = f"{track.id}:{track.albums[0].id}" if getattr(track, "albums", None) else str(track.id)
                     state["current_track"] = str(getattr(track, "title", track_arg))
@@ -262,7 +264,7 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
                             lyrics_format=LyricsFormat(lyrics_format),
                             embed_cover=embed_cover,
                             cover_resolution=400,
-                            covers_cache={},
+                            covers_cache=covers_cache,
                             compatibility_level=1,
                         )
                         invalidate_files_cache()
