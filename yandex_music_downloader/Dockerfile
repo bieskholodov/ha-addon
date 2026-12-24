@@ -14,6 +14,9 @@ RUN DOMAIN="github.com" && \
     pip3 install --no-cache-dir --break-system-packages flask mutagen /tmp/ymd.zip && \
     rm -f /tmp/ymd.zip
 
+COPY patch_ymd.py /patch_ymd.py
+RUN python3 /patch_ymd.py
+
 COPY run.sh /
 COPY app.py /
 COPY templates /templates
