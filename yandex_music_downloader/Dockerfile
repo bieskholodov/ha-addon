@@ -5,11 +5,11 @@ RUN apk add --no-cache \
     python3 \
     py3-pip \
     jq \
-    ffmpeg \
-    git
+    ffmpeg
 
-RUN pip3 install --no-cache-dir --break-system-packages \
-    git+https://github.com/llistochek/yandex-music-downloader/archive/main.zip
+COPY yandex-music-downloader-main.zip /tmp/
+RUN pip3 install --no-cache-dir --break-system-packages /tmp/yandex-music-downloader-main.zip && \
+    rm -f /tmp/yandex-music-downloader-main.zip
 
 COPY run.sh /
 COPY sync.py /
