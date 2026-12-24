@@ -36,6 +36,14 @@ state = {
     "current_track": ""
 }
 
+# Cache the expensive recursive media-library scan briefly; invalidate after mutations.
+_files_cache = {"at": 0.0, "root": None, "files": None, "total_bytes": 0}
+_files_cache_lock = threading.Lock()
+
+def invalidate_files_cache():
+    with _files_cache_lock:
+        _files_cache.update({"at": 0.0, "root": None, "files": None, "total_bytes": 0})
+
 
 def load_settings():
     data = {
@@ -216,27 +224,52 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
             state["progress"] = {"current": 0, "total": total}
             add_log(f"Всего треков в очереди: {total}")
 
-            for idx, track_arg in enumerate(tracks_to_download, 1):
+            # One API client and batched metadata requests replace one Python subprocess per track.
+            from ymd import core
+            from pathlib import Path as _Path
+            from ymd.core import LyricsFormat, CoreTrackQuality
+
+            client = core.init_client(token=token, timeout=30, max_try_count=3, retry_delay=2)
+            batch_size = 50
+            for batch_start in range(0, total, batch_size):
                 if state["stop_requested"]:
-                    add_log("Загрузка остановлена пользователем.")
                     break
-                state["progress"]["current"] = idx
-                state["current_track"] = str(track_arg)
-                add_log(f"[{idx}/{total}] Начинаю трек {track_arg}")
-                cmd = base_cmd + ["--track-id", str(track_arg)]
-                proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
-                for line in proc.stdout:
-                    if line.strip():
-                        add_log(line.strip())
+                batch_args = tracks_to_download[batch_start:batch_start + batch_size]
+                try:
+                    batch_tracks = client.tracks(batch_args)
+                except Exception as e:
+                    add_log(f"Не удалось получить метаданные пакета {batch_start + 1}–{batch_start + len(batch_args)}: {e}")
+                    continue
+
+                # API can omit unavailable tracks; process the returned tracks in their response order.
+                for track in batch_tracks or []:
                     if state["stop_requested"]:
-                        proc.terminate()
-                        add_log("Отправлена команда остановки текущего трека.")
+                        add_log("Загрузка остановлена пользователем.")
                         break
-                code = proc.wait()
-                if code == 0:
-                    add_log(f"✓ Трек {idx}/{total} обработан.")
-                else:
-                    add_log(f"✗ Ошибка загрузчика на треке {track_arg}: код завершения {code}.")
+                    idx = batch_start + 1
+                    state["progress"]["current"] = min(idx, total)
+                    track_arg = f"{track.id}:{track.albums[0].id}" if getattr(track, "albums", None) else str(track.id)
+                    state["current_track"] = str(getattr(track, "title", track_arg))
+                    add_log(f"[пакет {batch_start + 1}–{min(batch_start + len(batch_args), total)} из {total}] Подготовка: {state['current_track']}")
+                    try:
+                        base_path = core.prepare_base_path(_Path(path_pattern), track)
+                        if skip_existing and any(_Path(str(base_path) + suffix).is_file() for suffix in core.AUDIO_FILE_SUFFIXES):
+                            add_log(f"Пропуск уже скачанного трека: {state['current_track']}")
+                            continue
+                        downloadable = core.to_downloadable_track(track, CoreTrackQuality(int(quality)), base_path)
+                        core.download_track(
+                            track_info=downloadable,
+                            lyrics_format=LyricsFormat(lyrics_format),
+                            embed_cover=embed_cover,
+                            cover_resolution=400,
+                            covers_cache={},
+                            compatibility_level=1,
+                        )
+                        invalidate_files_cache()
+                        add_log(f"✓ Скачан: {state['current_track']}")
+                    except Exception as e:
+                        add_log(f"✗ Ошибка трека {track_arg}: {e}")
+                state["progress"]["current"] = min(batch_start + len(batch_args), total)
 
             if not state["stop_requested"]:
                 add_log("✓ Очередь обработана. Проверьте раздел «Скачанные файлы» для подтверждения результата.")
@@ -362,25 +395,41 @@ def api_files():
     if not save_dir.exists():
         return jsonify({"files": [], "total_size_mb": 0})
 
-    files_list = []
-    total_bytes = 0
-    audio_exts = {".flac", ".mp3", ".m4a", ".aac", ".ogg", ".wav", ".lrc"}
-
-    for root, _, files in os.walk(save_dir):
-        for fname in files:
-            ext = os.path.splitext(fname)[1].lower()
-            if ext in audio_exts:
-                full_p = Path(root) / fname
-                rel_p = str(full_p.relative_to(save_dir))
-                size_b = full_p.stat().st_size
-                total_bytes += size_b
-                files_list.append({
-                    "path": rel_p,
-                    "name": fname,
-                    "size_mb": round(size_b / (1024 * 1024), 2),
-                    "modified": int(full_p.stat().st_mtime),
-                    "cover": "/api/files/cover?path=" + __import__("urllib.parse", fromlist=["quote"]).quote(rel_p)
-                })
+    root_key = str(save_dir.resolve())
+    now = time.monotonic()
+    with _files_cache_lock:
+        cache_valid = (
+            _files_cache["files"] is not None
+            and _files_cache["root"] == root_key
+            and now - _files_cache["at"] < 5.0
+        )
+        if cache_valid:
+            files_list = [dict(item) for item in _files_cache["files"]]
+            total_bytes = _files_cache["total_bytes"]
+        else:
+            files_list = []
+            total_bytes = 0
+            audio_exts = {".flac", ".mp3", ".m4a", ".aac", ".ogg", ".wav", ".lrc"}
+            for root, _, files in os.walk(save_dir):
+                for fname in files:
+                    if os.path.splitext(fname)[1].lower() not in audio_exts:
+                        continue
+                    full_p = Path(root) / fname
+                    try:
+                        stat = full_p.stat()
+                    except OSError:
+                        continue
+                    rel_p = str(full_p.relative_to(save_dir))
+                    size_b = stat.st_size
+                    total_bytes += size_b
+                    files_list.append({
+                        "path": rel_p,
+                        "name": fname,
+                        "size_mb": round(size_b / (1024 * 1024), 2),
+                        "modified": int(stat.st_mtime),
+                        "cover": "/api/files/cover?path=" + __import__("urllib.parse", fromlist=["quote"]).quote(rel_p)
+                    })
+            _files_cache.update({"at": now, "root": root_key, "files": [dict(item) for item in files_list], "total_bytes": total_bytes})
 
     sort = request.args.get("sort", "name")
     if sort == "newest":
@@ -417,6 +466,8 @@ def api_files_delete():
                 except OSError:
                     break
 
+    if deleted:
+        invalidate_files_cache()
     return jsonify({"status": "ok", "deleted": deleted})
 
 
