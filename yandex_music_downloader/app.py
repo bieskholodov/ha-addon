@@ -327,6 +327,21 @@ def api_settings():
     return jsonify(load_settings())
 
 
+@app.route("/api/likes/count", methods=["GET"])
+def api_likes_count():
+    settings = load_settings()
+    token = settings.get("token", "").strip()
+    if not token:
+        return jsonify({"error": "Сначала укажите и сохраните OAuth-токен в настройках."}), 400
+    try:
+        client = Client(token).init()
+        likes = client.users_likes_tracks()
+        return jsonify({"total": len(likes or []), "updated_at": datetime.now().isoformat(timespec="seconds")})
+    except Exception as e:
+        app.logger.exception("Failed to refresh Yandex Music likes count")
+        return jsonify({"error": f"Не удалось обновить число лайков: {e}"}), 500
+
+
 @app.route("/api/likes", methods=["GET"])
 def api_likes():
     settings = load_settings()
