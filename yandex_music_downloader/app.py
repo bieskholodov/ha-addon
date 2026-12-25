@@ -250,10 +250,17 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
                 add_log("Получение полного списка «Мне нравится» из API...")
                 client = Client(token).init()
                 likes = client.users_likes_tracks()
+                add_log(f"Яндекс Музыка вернула треков в «Мне нравится»: {len(likes or [])}.")
                 if delete_unliked:
                     add_log("Проверка локальной медиатеки: удалять файлы, отсутствующие в избранном…")
                     try:
-                        full_liked_tracks = client.tracks([str(t.id) for t in likes]) if likes else []
+                        # Include album IDs, matching the format used by the likes UI and download queue.
+                        cleanup_track_ids = [
+                            f"{t.id}:{t.album_id}" if getattr(t, "album_id", None) else str(t.id)
+                            for t in (likes or [])
+                        ]
+                        full_liked_tracks = client.tracks(cleanup_track_ids) if cleanup_track_ids else []
+                        add_log(f"Получены метаданные для очистки: {len(full_liked_tracks or [])} из {len(cleanup_track_ids)} треков.")
                         remove_unliked_files(save_dir, full_liked_tracks or [])
                     except Exception as e:
                         add_log(f"ОШИБКА синхронизации удаления: список избранного не проверен; файлы не очищены. {e}")
