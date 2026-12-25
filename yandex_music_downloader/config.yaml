@@ -1,7 +1,7 @@
 name: "Yandex Music Downloader UI"
 description: "Веб-интерфейс для выборочного скачивания и управления музыкой из Яндекс Музыки"
 url: "https://github.com/bieskholodov/ha-addon/"
-version: "2.0.41"
+version: "2.0.42"
 slug: "yandex_music_downloader"
 init: false
 ingress: true
@@ -21,6 +21,16 @@ map:
 options:
   token: ""
   save_dir: "/media/YandexLiked"
+  quality: "2"
+  embed_cover: true
+  skip_existing: true
+  path_pattern: "#album-artist/#album/#number - #title"
+  lyrics_format: "none"
 schema:
   token: password
   save_dir: str
+  quality: list(0|1|2)
+  embed_cover: bool
+  skip_existing: bool
+  path_pattern: str
+  lyrics_format: list(none|text|lrc)
