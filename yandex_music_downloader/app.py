@@ -148,7 +148,7 @@ def rebuild_sync_playlist(save_dir=None):
         except OSError:
             pass
         temp = playlist.with_suffix(playlist.suffix + ".tmp")
-        temp.write_text(rendered, encoding="utf-8", newline="\\n")
+        temp.write_text(rendered, encoding="utf-8")
         temp.replace(playlist)
         invalidate_files_cache()
         return {"written": True, "tracks": len(entries), "path": str(playlist), "changed": True}
