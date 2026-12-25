@@ -295,6 +295,9 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
                         ):
                             add_log(f"Пропуск уже скачанного трека: {state['current_track']}")
                             continue
+                        # The downloader writes its temporary file inside the target directory.
+                        # Create artist/album folders first, especially on mounted network shares.
+                        base_path.parent.mkdir(parents=True, exist_ok=True)
                         downloadable = core.to_downloadable_track(track, CoreTrackQuality(int(quality)), base_path)
                         core.download_track(
                             track_info=downloadable,
