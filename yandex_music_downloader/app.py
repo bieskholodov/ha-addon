@@ -102,30 +102,65 @@ def _normalise_tag(value):
     return " ".join(str(value or "").casefold().strip().split())
 
 
-def remove_unliked_files(save_dir, liked_tracks):
+def remove_unliked_files(save_dir, liked_tracks, liked_track_ids=None):
     """Delete audio files in the configured library that no longer match a liked track."""
     from mutagen import File as MutagenFile
 
     liked_signatures = set()
-    for track in liked_tracks:
+    for track in liked_tracks or []:
         title = _normalise_tag(getattr(track, "title", ""))
         artists = getattr(track, "artists", None) or []
         artist = _normalise_tag(", ".join(getattr(item, "name", "") for item in artists))
         if title and artist:
             liked_signatures.add((title, artist))
 
-    if not liked_signatures:
-        add_log("Удаление не выполнено: список избранного пуст или не удалось определить метаданные. Файлы сохранены.")
+    liked_ids = {str(value).split(":", 1)[0] for value in (liked_track_ids or []) if value}
+    for track in liked_tracks or []:
+        track_id = getattr(track, "id", None)
+        if track_id is not None:
+            liked_ids.add(str(track_id))
+
+    if not liked_signatures and not liked_ids:
+        add_log("Удаление не выполнено: API не вернуло пригодные ID или метаданные избранного. Файлы сохранены.")
         return
 
     root = Path(save_dir).resolve()
     audio_exts = {".flac", ".mp3", ".m4a", ".aac", ".ogg", ".wav"}
     removed = 0
+    kept_by_id = 0
+    kept_by_tags = 0
     skipped = 0
     for path in root.rglob("*"):
         if not path.is_file() or path.suffix.lower() not in audio_exts:
             continue
         try:
+            # Read raw tags first: source URLs may carry a stable Yandex track ID.
+            raw_audio = MutagenFile(str(path))
+            raw_tags = getattr(raw_audio, "tags", None) if raw_audio else None
+            file_ids = set()
+            if raw_tags:
+                for tag_value in raw_tags.values():
+                    values = tag_value if isinstance(tag_value, (list, tuple)) else [tag_value]
+                    for item in values:
+                        match = __import__("re").search(r"/track/([0-9]+)(?:[/?#]|$)", str(item))
+                        if match:
+                            file_ids.add(match.group(1))
+
+            if file_ids:
+                if file_ids & liked_ids:
+                    kept_by_id += 1
+                    continue
+                # An explicit track ID that is not liked is stronger evidence than title tags.
+                path.unlink()
+                removed += 1
+                for lyric_ext in (".lrc", ".txt"):
+                    sidecar = path.with_suffix(lyric_ext)
+                    if sidecar.is_file():
+                        sidecar.unlink()
+                add_log(f"Удалён трек по ID, которого больше нет в «Мне нравится»: {path.relative_to(root)}")
+                continue
+
+            # Legacy files without an embedded source ID fall back to title/artist tags.
             audio = MutagenFile(str(path), easy=True)
             tags = audio.tags if audio else None
             if not tags:
@@ -138,18 +173,20 @@ def remove_unliked_files(save_dir, liked_tracks):
             if not title or not artist:
                 skipped += 1
                 continue
-            if (title, artist) not in liked_signatures:
+            if (title, artist) in liked_signatures:
+                kept_by_tags += 1
+            else:
                 path.unlink()
                 removed += 1
                 for lyric_ext in (".lrc", ".txt"):
                     sidecar = path.with_suffix(lyric_ext)
                     if sidecar.is_file():
                         sidecar.unlink()
-                add_log(f"Удалён трек, которого больше нет в «Мне нравится»: {path.relative_to(root)}")
+                add_log(f"Удалён трек по тегам, которого больше нет в «Мне нравится»: {path.relative_to(root)}")
         except Exception as e:
             skipped += 1
             add_log(f"Не удалось проверить файл {path.name}: {e}")
-    add_log(f"Очистка завершена: удалено аудиофайлов {removed}, пропущено файлов без подходящих метаданных {skipped}.")
+    add_log(f"Очистка завершена: удалено аудиофайлов {removed}, оставлено по ID {kept_by_id}, оставлено по тегам {kept_by_tags}, пропущено файлов без подходящих метаданных {skipped}.")
 
 
 def _existing_track_ids(save_dir):
@@ -261,7 +298,7 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
                         ]
                         full_liked_tracks = client.tracks(cleanup_track_ids) if cleanup_track_ids else []
                         add_log(f"Получены метаданные для очистки: {len(full_liked_tracks or [])} из {len(cleanup_track_ids)} треков.")
-                        remove_unliked_files(save_dir, full_liked_tracks or [])
+                        remove_unliked_files(save_dir, full_liked_tracks or [], cleanup_track_ids)
                     except Exception as e:
                         add_log(f"ОШИБКА синхронизации удаления: список избранного не проверен; файлы не очищены. {e}")
                 tracks_to_download = [
