@@ -209,10 +209,18 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
                 client = Client(token).init()
                 likes = client.users_likes_tracks()
                 if delete_unliked:
-                    add_log("Проверка локальной медиатеки: удалять файлы, отсутствующие в избранном…")
+                    add_log("Проверка локальной медиатеки: сначала проверю полноту списка избранного…")
                     try:
-                        full_liked_tracks = client.tracks([str(t.id) for t in likes]) if likes else []
-                        remove_unliked_files(save_dir, full_liked_tracks or [])
+                        liked_ids = [str(t.id) for t in likes if getattr(t, "id", None) is not None]
+                        full_liked_tracks = client.tracks(liked_ids) if liked_ids else []
+                        returned_ids = {str(t.id) for t in (full_liked_tracks or []) if getattr(t, "id", None) is not None}
+                        expected_ids = set(liked_ids)
+                        if not expected_ids:
+                            add_log("ОЧИСТКА ОТМЕНЕНА: API вернул пустой список «Мне нравится». Локальные файлы сохранены.")
+                        elif len(full_liked_tracks or []) != len(liked_ids) or returned_ids != expected_ids:
+                            add_log(f"ОЧИСТКА ОТМЕНЕНА: API вернул неполные метаданные ({len(returned_ids)} из {len(expected_ids)} уникальных треков). Локальные файлы сохранены.")
+                        else:
+                            remove_unliked_files(save_dir, full_liked_tracks)
                     except Exception as e:
                         add_log(f"ОШИБКА синхронизации удаления: список избранного не проверен; файлы не очищены. {e}")
                 tracks_to_download = [
@@ -221,8 +229,9 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
                 ]
 
             total = len(tracks_to_download)
-            state["progress"] = {"current": 0, "total": total}
-            add_log(f"Всего треков в очереди: {total}")
+            stats = {"downloaded": 0, "existing": 0, "failed": 0, "unavailable": 0}
+            state["progress"] = {"current": 0, "total": total, **stats}
+            add_log(f"Получен актуальный список избранного: {total} треков. Начинаю проверку и загрузку.")
 
             # One API client and batched metadata requests replace one Python subprocess per track.
             from ymd import core
@@ -239,23 +248,31 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
                 try:
                     batch_tracks = client.tracks(batch_args)
                 except Exception as e:
-                    add_log(f"Не удалось получить метаданные пакета {batch_start + 1}–{batch_start + len(batch_args)}: {e}")
+                    stats["failed"] += len(batch_args)
+                    state["progress"].update(stats)
+                    state["progress"]["current"] = min(batch_start + len(batch_args), total)
+                    add_log(f"ОШИБКА пакета {batch_start + 1}–{batch_start + len(batch_args)}: не удалось получить метаданные; эти треки отмечены как ошибочные. {e}")
                     continue
 
-                # API can omit unavailable tracks; process the returned tracks in their response order.
-                for track_offset, track in enumerate(batch_tracks or []):
-                    if state["stop_requested"]:
+                batch_tracks = batch_tracks or []
+                returned_ids = {str(t.id) for t in batch_tracks if getattr(t, "id", None) is not None}
+                requested_ids = {str(item).split(":", 1)[0] for item in batch_args}
+                missing = requested_ids - returned_ids
+                if missing:
+                    stats["unavailable"] += len(missing)
+                    add_log(f"Предупреждение: API не вернул {len(missing)} трек(ов) из пакета {batch_start + 1}–{min(batch_start + len(batch_args), total)}. Они не считаются скачанными.")
 
+                for track in batch_tracks:
+                    if state["stop_requested"]:
                         add_log("Загрузка остановлена пользователем.")
                         break
-                    idx = batch_start + track_offset + 1
-                    state["progress"]["current"] = min(idx, total)
                     track_arg = f"{track.id}:{track.albums[0].id}" if getattr(track, "albums", None) else str(track.id)
                     state["current_track"] = str(getattr(track, "title", track_arg))
-                    add_log(f"[пакет {batch_start + 1}–{min(batch_start + len(batch_args), total)} из {total}] Подготовка: {state['current_track']}")
+                    add_log(f"[пакет {batch_start + 1}–{min(batch_start + len(batch_args), total)} из {total}] Проверка: {state['current_track']}")
                     try:
                         base_path = _Path(save_dir) / core.prepare_base_path(_Path(path_pattern), track)
                         if skip_existing and any(_Path(str(base_path) + suffix).is_file() for suffix in core.AUDIO_FILE_SUFFIXES):
+                            stats["existing"] += 1
                             add_log(f"Пропуск уже скачанного трека: {state['current_track']}")
                             continue
                         downloadable = core.to_downloadable_track(track, CoreTrackQuality(int(quality)), base_path)
@@ -267,16 +284,30 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
                             covers_cache=covers_cache,
                             compatibility_level=1,
                         )
+                        stats["downloaded"] += 1
                         invalidate_files_cache()
                         add_log(f"✓ Скачан: {state['current_track']}")
                     except Exception as e:
+                        stats["failed"] += 1
                         add_log(f"✗ Ошибка трека {track_arg}: {e}")
+                    finally:
+                        state["progress"]["downloaded"] = stats["downloaded"]
+                        state["progress"]["existing"] = stats["existing"]
+                        state["progress"]["failed"] = stats["failed"]
+                        state["progress"]["unavailable"] = stats["unavailable"]
+                        state["progress"]["current"] = min(batch_start + len(batch_args), total)
+
                 state["progress"]["current"] = min(batch_start + len(batch_args), total)
+                state["progress"].update(stats)
 
             if not state["stop_requested"]:
-                add_log("✓ Очередь обработана. Проверьте раздел «Скачанные файлы» для подтверждения результата.")
+                add_log(f"Итог: новых скачано {stats['downloaded']}; уже были на диске {stats['existing']}; ошибки {stats['failed']}; API не вернул {stats['unavailable']}.")
+                if stats["failed"] or stats["unavailable"]:
+                    add_log("Синхронизация завершена с предупреждениями: 100% означает, что очередь проверена, а не что каждый трек скачан.")
+                else:
+                    add_log("✓ Очередь проверена без ошибок.")
             else:
-                add_log("Задача остановлена. Часть треков могла успеть скачаться.")
+                add_log(f"Задача остановлена. Успешно скачано {stats['downloaded']}, уже существовало {stats['existing']}, ошибок {stats['failed']}.")
 
     except Exception as e:
         add_log(f"Критическая ошибка: {e}")
@@ -340,6 +371,58 @@ def api_likes_count():
     except Exception as e:
         app.logger.exception("Failed to refresh Yandex Music likes count")
         return jsonify({"error": f"Не удалось обновить число лайков: {e}"}), 500
+
+
+@app.route("/api/likes/remove", methods=["POST"])
+def api_likes_remove():
+    """Remove selected tracks from the authenticated user's Yandex Music likes."""
+    settings = load_settings()
+    token = settings.get("token", "").strip()
+    if not token:
+        return jsonify({"error": "Сначала укажите и сохраните OAuth-токен Яндекс Музыки."}), 400
+
+    data = request.get_json(silent=True) or {}
+    raw_tracks = data.get("tracks", [])
+    if not isinstance(raw_tracks, list) or not raw_tracks:
+        return jsonify({"error": "Не выбраны треки для удаления."}), 400
+    if len(raw_tracks) > 500:
+        return jsonify({"error": "За один запрос можно удалить не более 500 треков."}), 400
+
+    try:
+        from yandex_music import Client, TrackId
+        client = Client(token).init()
+        likes = client.users_likes_tracks() or []
+        liked_ids = {str(track.id) for track in likes if getattr(track, "id", None) is not None}
+
+        selected = {}
+        for value in raw_tracks:
+            parts = str(value).split(":", 1)
+            track_id = parts[0].strip()
+            if not track_id.isdigit():
+                continue
+            album_id = parts[1].strip() if len(parts) > 1 else ""
+            # Only remove tracks that are still present in the account's current likes.
+            if track_id in liked_ids:
+                selected[(track_id, album_id)] = TrackId(int(track_id), int(album_id) if album_id.isdigit() else None)
+
+        if not selected:
+            return jsonify({"removed": 0, "skipped": len(raw_tracks),
+                            "message": "Выбранные треки уже отсутствуют в избранном или не удалось проверить их ID."})
+
+        # The API expects TrackId objects; send bounded batches to avoid oversized requests.
+        ids = list(selected.values())
+        removed = 0
+        for start in range(0, len(ids), 100):
+            batch = ids[start:start + 100]
+            client.users_likes_tracks_remove(batch)
+            removed += len(batch)
+
+        add_log(f"Из избранного Яндекс Музыки удалено треков: {removed}.")
+        return jsonify({"removed": removed, "skipped": len(raw_tracks) - len(selected),
+                        "message": f"Удалено из избранного: {removed}."})
+    except Exception as e:
+        app.logger.exception("Failed to remove selected Yandex Music likes")
+        return jsonify({"error": f"Не удалось удалить треки из избранного: {e}"}), 500
 
 
 @app.route("/api/likes", methods=["GET"])
