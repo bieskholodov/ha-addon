@@ -18,7 +18,7 @@
 const $=id=>document.getElementById(id);
 // Home Assistant ingress mounts add-ons below a tokenized URL, so API calls must stay under that prefix.
 const BASE_PATH=window.location.pathname.endsWith('/')?window.location.pathname:window.location.pathname+'/';
-const localUrl=path=>BASE_PATH+String(path).replace(/^\/+/, '');
+const localUrl=path=>{const value=String(path);return /^https?:\/\//i.test(value)?value:BASE_PATH+value.replace(/^\/+/, '');};
 async function api(path,options={}){const r=await fetch(localUrl(path),{headers:{'Content-Type':'application/json'},...options});const d=await r.json().catch(()=>({error:'Ответ сервера не является JSON (HTTP '+r.status+'). Проверьте журнал дополнения.'}));if(!r.ok)throw Error(d.error||('HTTP '+r.status));return d}
 function settings(){return {token:$('token').value,save_dir:$('save_dir').value,quality:$('quality').value,path_pattern:$('path_pattern').value,lyrics_format:$('lyrics_format').value,embed_cover:$('embed_cover').checked,skip_existing:$('skip_existing').checked,delete_unliked:$('delete_unliked').checked,schedule_enabled:$('schedule_enabled').checked,schedule_time:$('schedule_time').value||'03:00'}}
 async function loadSettings(){try{const s=await api('api/settings');for(const k of ['token','save_dir','quality','path_pattern','lyrics_format'])if(s[k]!==undefined)$(k).value=s[k];for(const k of ['embed_cover','skip_existing','delete_unliked','schedule_enabled'])$(k).checked=!!s[k];$('schedule_time').value=s.schedule_time||'03:00'}catch(e){$('message').textContent=e.message}}
