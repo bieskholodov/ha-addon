@@ -126,7 +126,7 @@ def rebuild_sync_playlist(save_dir=None):
                 artists = (tags.get("artist", []) or tags.get("albumartist", [])) if tags else []
                 artist = ", ".join(str(x) for x in artists) if artists else ""
                 display = (str(artist) + " - " + str(title)) if artist else str(title)
-                display = display.replace("\\r", " ").replace("\\n", " ")
+                display = display.replace("\r", " ").replace("\n", " ")
                 duration = int(getattr(audio.info, "length", 0)) if audio and getattr(audio, "info", None) else -1
                 entries.append((rel.casefold(), duration, display, rel))
             except Exception as e:
@@ -139,7 +139,7 @@ def rebuild_sync_playlist(save_dir=None):
         for _, duration, display, rel in entries:
             content.append("#EXTINF:" + str(duration) + "," + display)
             content.append(rel)
-        rendered = "\\n".join(content) + "\\n"
+        rendered = "\n".join(content) + "\n"
         # Avoid rewriting an unchanged playlist every 30 seconds; that would
         # cause unnecessary synchronization traffic on the phone.
         try:
