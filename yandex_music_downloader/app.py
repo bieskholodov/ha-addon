@@ -141,6 +141,37 @@ def remove_unliked_files(save_dir, liked_tracks):
     add_log(f"Очистка завершена: удалено аудиофайлов {removed}, пропущено файлов без подходящих метаданных {skipped}.")
 
 
+def _existing_track_ids(save_dir):
+    """Read Yandex track IDs from tags so existing files are detected even if path patterns changed."""
+    from mutagen import File as MutagenFile
+
+    found = set()
+    audio_exts = {".flac", ".mp3", ".m4a", ".aac", ".ogg", ".wav"}
+    root = Path(save_dir)
+    if not root.exists():
+        return found
+    for path in root.rglob("*"):
+        if not path.is_file() or path.suffix.lower() not in audio_exts:
+            continue
+        try:
+            audio = MutagenFile(str(path))
+            tags = getattr(audio, "tags", None) if audio else None
+            if not tags:
+                continue
+            # The downloader embeds the source URL in metadata (WOAF on ID3,
+            # comment/source fields on other formats). Inspect tag values only.
+            for value in tags.values():
+                values = value if isinstance(value, (list, tuple)) else [value]
+                for item in values:
+                    text_value = str(item)
+                    match = __import__("re").search(r"/track/(\\d+)(?:[/?#]|$)", text_value)
+                    if match:
+                        found.add(match.group(1))
+        except Exception:
+            continue
+    return found
+
+
 def run_download_worker(mode, selected_tracks, custom_url, settings):
     state["is_running"] = True
     state["stop_requested"] = False
@@ -232,6 +263,9 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
             client = core.init_client(token=token, timeout=30, max_try_count=3, retry_delay=2)
             batch_size = 50
             covers_cache = {}
+            existing_track_ids = _existing_track_ids(save_dir) if skip_existing else set()
+            if skip_existing:
+                add_log(f"Проверка уже загруженных треков по тегам: найдено {len(existing_track_ids)} ID.")
             for batch_start in range(0, total, batch_size):
                 if state["stop_requested"]:
                     break
@@ -255,7 +289,10 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
                     add_log(f"[пакет {batch_start + 1}–{min(batch_start + len(batch_args), total)} из {total}] Подготовка: {state['current_track']}")
                     try:
                         base_path = _Path(save_dir) / core.prepare_base_path(_Path(path_pattern), track)
-                        if skip_existing and any(_Path(str(base_path) + suffix).is_file() for suffix in core.AUDIO_FILE_SUFFIXES):
+                        if skip_existing and (
+                            str(track.id) in existing_track_ids
+                            or any(_Path(str(base_path) + suffix).is_file() for suffix in core.AUDIO_FILE_SUFFIXES)
+                        ):
                             add_log(f"Пропуск уже скачанного трека: {state['current_track']}")
                             continue
                         downloadable = core.to_downloadable_track(track, CoreTrackQuality(int(quality)), base_path)
@@ -268,6 +305,7 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
                             compatibility_level=1,
                         )
                         invalidate_files_cache()
+                        existing_track_ids.add(str(track.id))
                         add_log(f"✓ Скачан: {state['current_track']}")
                     except Exception as e:
                         add_log(f"✗ Ошибка трека {track_arg}: {e}")
