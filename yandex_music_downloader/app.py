@@ -389,31 +389,32 @@ def api_likes_remove():
         return jsonify({"error": "За один запрос можно удалить не более 500 треков."}), 400
 
     try:
-        from yandex_music import Client, TrackId
+        from yandex_music import Client
         client = Client(token).init()
         likes = client.users_likes_tracks() or []
         liked_ids = {str(track.id) for track in likes if getattr(track, "id", None) is not None}
 
-        selected = {}
+        selected = []
+        seen_ids = set()
         for value in raw_tracks:
-            parts = str(value).split(":", 1)
-            track_id = parts[0].strip()
-            if not track_id.isdigit():
+            # The UI may send "track_id:album_id", but the Yandex likes/remove
+            # endpoint accepts track IDs, not TrackId model objects or album IDs.
+            track_id = str(value).split(":", 1)[0].strip()
+            if not track_id.isdigit() or track_id in seen_ids:
                 continue
-            album_id = parts[1].strip() if len(parts) > 1 else ""
             # Only remove tracks that are still present in the account's current likes.
             if track_id in liked_ids:
-                selected[(track_id, album_id)] = TrackId(int(track_id), int(album_id) if album_id.isdigit() else None)
+                selected.append(track_id)
+                seen_ids.add(track_id)
 
         if not selected:
             return jsonify({"removed": 0, "skipped": len(raw_tracks),
                             "message": "Выбранные треки уже отсутствуют в избранном или не удалось проверить их ID."})
 
-        # The API expects TrackId objects; send bounded batches to avoid oversized requests.
-        ids = list(selected.values())
+        # yandex_music expects a list of plain track IDs for this endpoint.
         removed = 0
-        for start in range(0, len(ids), 100):
-            batch = ids[start:start + 100]
+        for start in range(0, len(selected), 100):
+            batch = selected[start:start + 100]
             client.users_likes_tracks_remove(batch)
             removed += len(batch)
 
