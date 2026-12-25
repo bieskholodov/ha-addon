@@ -443,6 +443,15 @@ def api_likes():
             album_id = tr.albums[0].id if tr.albums else None
             album_title = tr.albums[0].title if tr.albums else ""
             track_arg = f"{tr.id}:{album_id}" if album_id else str(tr.id)
+            cover_uri = tr.albums[0].cover_uri if tr.albums and tr.albums[0].cover_uri else ""
+            if cover_uri:
+                cover_uri = cover_uri.replace("%%", "400x400")
+                # Yandex Music may return protocol-relative image URLs (//avatars.yandex.net/...).
+                # Return an explicit HTTPS URL so the browser does not request it from this app.
+                if cover_uri.startswith("//"):
+                    cover_uri = "https:" + cover_uri
+                elif cover_uri.startswith("avatars.yandex.net/"):
+                    cover_uri = "https://" + cover_uri
             result.append({
                 "index": idx + 1,
                 "track_arg": track_arg,
@@ -450,7 +459,7 @@ def api_likes():
                 "artists": artists,
                 "album": album_title,
                 "duration_ms": tr.duration_ms or 0,
-                "cover": (tr.albums[0].cover_uri.replace("%%", "400x400") if tr.albums and tr.albums[0].cover_uri else "")
+                "cover": cover_uri
             })
         return jsonify({"tracks": result, "total": len(result)})
     except Exception as e:
