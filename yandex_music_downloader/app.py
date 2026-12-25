@@ -284,15 +284,43 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
                             stats["existing"] += 1
                             add_log(f"Пропуск уже скачанного трека: {state['current_track']}")
                             continue
+                        # The downloader writes a temporary file inside the album directory.
+                        # Ensure that directory exists before creating the temporary file.
+                        # Do not recreate the configured library root here: if the media mount
+                        # disappeared, fail clearly instead of writing into an unintended location.
+                        library_root = _Path(save_dir)
+                        if not library_root.is_dir():
+                            raise FileNotFoundError(
+                                f"Папка медиатеки недоступна: {library_root}. Проверьте подключение хранилища."
+                            )
+                        base_path.parent.mkdir(parents=True, exist_ok=True)
                         downloadable = core.to_downloadable_track(track, CoreTrackQuality(int(quality)), base_path)
-                        core.download_track(
-                            track_info=downloadable,
-                            lyrics_format=LyricsFormat(lyrics_format),
-                            embed_cover=embed_cover,
-                            cover_resolution=400,
-                            covers_cache=covers_cache,
-                            compatibility_level=1,
-                        )
+                        try:
+                            core.download_track(
+                                track_info=downloadable,
+                                lyrics_format=LyricsFormat(lyrics_format),
+                                embed_cover=embed_cover,
+                                cover_resolution=400,
+                                covers_cache=covers_cache,
+                                compatibility_level=1,
+                            )
+                        except FileNotFoundError:
+                            # A directory may have disappeared between path preparation and
+                            # opening the temporary file. Recreate only the album subdirectory
+                            # and retry once, provided the configured library root still exists.
+                            if not library_root.is_dir():
+                                raise FileNotFoundError(
+                                    f"Хранилище {library_root} стало недоступно во время скачивания."
+                                )
+                            base_path.parent.mkdir(parents=True, exist_ok=True)
+                            core.download_track(
+                                track_info=downloadable,
+                                lyrics_format=LyricsFormat(lyrics_format),
+                                embed_cover=embed_cover,
+                                cover_resolution=400,
+                                covers_cache=covers_cache,
+                                compatibility_level=1,
+                            )
                         stats["downloaded"] += 1
                         invalidate_files_cache()
                         add_log(f"✓ Скачан: {state['current_track']}")
