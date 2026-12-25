@@ -164,7 +164,7 @@ def _existing_track_ids(save_dir):
                 values = value if isinstance(value, (list, tuple)) else [value]
                 for item in values:
                     text_value = str(item)
-                    match = __import__("re").search(r"/track/(\\d+)(?:[/?#]|$)", text_value)
+                    match = __import__("re").search(r"/track/([0-9]+)(?:[/?#]|$)", text_value)
                     if match:
                         found.add(match.group(1))
         except Exception:
