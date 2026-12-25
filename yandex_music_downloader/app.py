@@ -254,7 +254,7 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
                     state["current_track"] = str(getattr(track, "title", track_arg))
                     add_log(f"[пакет {batch_start + 1}–{min(batch_start + len(batch_args), total)} из {total}] Подготовка: {state['current_track']}")
                     try:
-                        base_path = core.prepare_base_path(_Path(path_pattern), track)
+                        base_path = _Path(save_dir) / core.prepare_base_path(_Path(path_pattern), track)
                         if skip_existing and any(_Path(str(base_path) + suffix).is_file() for suffix in core.AUDIO_FILE_SUFFIXES):
                             add_log(f"Пропуск уже скачанного трека: {state['current_track']}")
                             continue
