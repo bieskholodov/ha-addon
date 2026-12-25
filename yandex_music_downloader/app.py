@@ -4,6 +4,7 @@ import threading
 import subprocess
 import time
 import logging
+import hashlib
 from datetime import datetime
 from pathlib import Path
 from flask import Flask, render_template, request, jsonify, send_file, abort
@@ -95,6 +96,39 @@ def add_log(msg):
     if len(state["logs"]) > 300:
         state["logs"] = state["logs"][-300:]
     print(msg, flush=True)
+
+
+LIKES_SNAPSHOT_FILE = "/data/likes_api_snapshot.json"
+
+
+def log_likes_snapshot(likes, source):
+    """Persist a snapshot of liked track IDs to compare fresh API responses."""
+    ids = [str(getattr(track, "id")) for track in (likes or []) if getattr(track, "id", None) is not None]
+    unique_ids = set(ids)
+    fingerprint = hashlib.sha256("\n".join(ids).encode("utf-8")).hexdigest()[:16]
+    now = datetime.now().astimezone().isoformat(timespec="seconds")
+    previous = None
+    try:
+        with open(LIKES_SNAPSHOT_FILE, "r", encoding="utf-8") as f:
+            previous = json.load(f)
+    except (OSError, ValueError):
+        pass
+
+    add_log(f"Диагностика API [{source}] {now}: получено {len(ids)} записей, уникальных ID {len(unique_ids)}, повторов {len(ids) - len(unique_ids)}, отпечаток списка {fingerprint}.")
+    if previous and isinstance(previous.get("ids"), list):
+        old_ids = set(str(value) for value in previous["ids"])
+        add_log(
+            f"Сравнение с предыдущим запросом ({previous.get('timestamp', 'время неизвестно')}): "
+            f"было {len(previous['ids'])}, сейчас {len(ids)}; "
+            f"добавлено ID {len(unique_ids - old_ids)}, исчезло ID {len(old_ids - unique_ids)}; "
+            f"список {'не изменился' if previous.get('fingerprint') == fingerprint else 'изменился'}."
+        )
+    try:
+        os.makedirs(os.path.dirname(LIKES_SNAPSHOT_FILE), exist_ok=True)
+        with open(LIKES_SNAPSHOT_FILE, "w", encoding="utf-8") as f:
+            json.dump({"timestamp": now, "ids": ids, "fingerprint": fingerprint, "count": len(ids)}, f, ensure_ascii=False)
+    except OSError as e:
+        add_log(f"Не удалось сохранить снимок диагностики избранного: {e}")
 
 
 
@@ -287,6 +321,7 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
                 add_log("Получение полного списка «Мне нравится» из API...")
                 client = Client(token).init()
                 likes = client.users_likes_tracks()
+                log_likes_snapshot(likes, "полная синхронизация")
                 add_log(f"Яндекс Музыка вернула треков в «Мне нравится»: {len(likes or [])}.")
                 if delete_unliked:
                     add_log("Проверка локальной медиатеки: удалять файлы, отсутствующие в избранном…")
@@ -432,6 +467,7 @@ def api_likes():
     try:
         client = Client(token).init()
         likes_short = client.users_likes_tracks()
+        log_likes_snapshot(likes_short, "обновление списка в интерфейсе")
         track_ids = [f"{t.id}:{t.album_id}" if t.album_id else str(t.id) for t in likes_short]
         full_tracks = client.tracks(track_ids)
         result = []
