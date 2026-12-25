@@ -99,6 +99,74 @@ def add_log(msg):
 def _normalise_tag(value):
     return " ".join(str(value or "").casefold().strip().split())
 
+PLAYLIST_NAME = "MusicSync.m3u8"
+AUDIO_EXTENSIONS = {".mp3", ".flac", ".m4a", ".aac", ".ogg", ".wav"}
+
+
+def rebuild_sync_playlist(save_dir=None):
+    """Rebuild a portable M3U from audio files that currently exist."""
+    root = Path(save_dir or load_settings().get("save_dir", DEFAULT_SAVE_DIR)).resolve()
+    if not root.is_dir():
+        return {"written": False, "tracks": 0, "reason": "media folder unavailable"}
+
+    playlist = root / PLAYLIST_NAME
+    entries = []
+    try:
+        from mutagen import File as MutagenFile
+        for path in root.rglob("*"):
+            if not path.is_file() or path.suffix.lower() not in AUDIO_EXTENSIONS:
+                continue
+            if path.name.endswith(".tmp") or ".tmp" in path.name:
+                continue
+            try:
+                rel = path.relative_to(root).as_posix()
+                audio = MutagenFile(str(path), easy=True)
+                tags = audio.tags if audio else None
+                title = (tags.get("title", [""])[0] if tags else "") or path.stem
+                artists = (tags.get("artist", []) or tags.get("albumartist", [])) if tags else []
+                artist = ", ".join(str(x) for x in artists) if artists else ""
+                display = (str(artist) + " - " + str(title)) if artist else str(title)
+                display = display.replace("\\r", " ").replace("\\n", " ")
+                duration = int(getattr(audio.info, "length", 0)) if audio and getattr(audio, "info", None) else -1
+                entries.append((rel.casefold(), duration, display, rel))
+            except Exception as e:
+                app.logger.warning("Не удалось прочитать теги %s для M3U: %s", path, e)
+                rel = path.relative_to(root).as_posix()
+                entries.append((rel.casefold(), -1, path.stem, rel))
+
+        entries.sort(key=lambda item: item[0])
+        content = ["#EXTM3U"]
+        for _, duration, display, rel in entries:
+            content.append("#EXTINF:" + str(duration) + "," + display)
+            content.append(rel)
+        rendered = "\\n".join(content) + "\\n"
+        # Avoid rewriting an unchanged playlist every 30 seconds; that would
+        # cause unnecessary synchronization traffic on the phone.
+        try:
+            if playlist.is_file() and playlist.read_text(encoding="utf-8") == rendered:
+                return {"written": True, "tracks": len(entries), "path": str(playlist), "changed": False}
+        except OSError:
+            pass
+        temp = playlist.with_suffix(playlist.suffix + ".tmp")
+        temp.write_text(rendered, encoding="utf-8", newline="\\n")
+        temp.replace(playlist)
+        invalidate_files_cache()
+        return {"written": True, "tracks": len(entries), "path": str(playlist), "changed": True}
+    except Exception:
+        app.logger.exception("Не удалось обновить синхронизируемый плейлист %s", playlist)
+        return {"written": False, "tracks": 0, "reason": "playlist generation failed"}
+
+
+def playlist_refresh_worker():
+    """Pick up file additions/deletions made by Syncthing or another file manager."""
+    while True:
+        try:
+            rebuild_sync_playlist()
+        except Exception:
+            app.logger.exception("Playlist refresh worker failed")
+        time.sleep(30)
+
+
 
 def remove_unliked_files(save_dir, liked_tracks):
     """Delete audio files in the configured library that no longer match a liked track."""
@@ -148,6 +216,7 @@ def remove_unliked_files(save_dir, liked_tracks):
             skipped += 1
             add_log(f"Не удалось проверить файл {path.name}: {e}")
     add_log(f"Очистка завершена: удалено аудиофайлов {removed}, пропущено файлов без подходящих метаданных {skipped}.")
+    rebuild_sync_playlist(root)
 
 
 def run_download_worker(mode, selected_tracks, custom_url, settings):
@@ -323,6 +392,7 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
                             )
                         stats["downloaded"] += 1
                         invalidate_files_cache()
+                        rebuild_sync_playlist(save_dir)
                         add_log(f"✓ Скачан: {state['current_track']}")
                     except Exception as e:
                         stats["failed"] += 1
@@ -615,7 +685,10 @@ def api_files_delete():
 
     if deleted:
         invalidate_files_cache()
-    return jsonify({"status": "ok", "deleted": deleted})
+        playlist_result = rebuild_sync_playlist(save_dir)
+    else:
+        playlist_result = {"written": False, "tracks": 0}
+    return jsonify({"status": "ok", "deleted": deleted, "playlist": playlist_result})
 
 
 @app.route("/api/files/cover", methods=["GET"])
@@ -656,4 +729,6 @@ def api_files_stream():
 
 if __name__ == "__main__":
     threading.Thread(target=scheduled_sync_worker, daemon=True, name="daily-sync-scheduler").start()
+    threading.Thread(target=playlist_refresh_worker, daemon=True, name="sync-playlist-refresh").start()
+    rebuild_sync_playlist()
     app.run(host="0.0.0.0", port=8099, threaded=True)
