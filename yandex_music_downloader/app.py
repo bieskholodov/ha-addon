@@ -101,6 +101,20 @@ def add_log(msg):
 LIKES_SNAPSHOT_FILE = "/data/likes_api_snapshot.json"
 
 
+def fetch_fresh_likes(client, source):
+    """Request the full current likes list from Yandex, never a revision-only response."""
+    likes = client.users_likes_tracks(if_modified_since_revision=0)
+    if likes is None:
+        raise RuntimeError("API не вернул список «Мне нравится»; синхронизация отменена.")
+    revision = getattr(likes, "revision", None)
+    count = len(likes)
+    add_log(
+        f"Свежий запрос плейлиста «Мне нравится» [{source}]: "
+        f"получено {count} треков, revision={revision if revision is not None else 'не указан'}."
+    )
+    return likes
+
+
 def log_likes_snapshot(likes, source):
     """Persist a snapshot of liked track IDs to compare fresh API responses."""
     ids = [str(getattr(track, "id")) for track in (likes or []) if getattr(track, "id", None) is not None]
@@ -320,10 +334,12 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
             if mode == "all_likes":
                 add_log("Получение полного списка «Мне нравится» из API...")
                 client = Client(token).init()
-                likes = client.users_likes_tracks()
+                likes = fetch_fresh_likes(client, "полная синхронизация")
                 log_likes_snapshot(likes, "полная синхронизация")
                 add_log(f"Яндекс Музыка вернула треков в «Мне нравится»: {len(likes or [])}.")
-                if delete_unliked:
+                if delete_unliked and not likes:
+                    add_log("ОЧИСТКА ОТМЕНЕНА: свежий API-список пуст. Локальные файлы сохранены для защиты от случайного удаления.")
+                elif delete_unliked:
                     add_log("Проверка локальной медиатеки: удалять файлы, отсутствующие в избранном…")
                     try:
                         # Include album IDs, matching the format used by the likes UI and download queue.
@@ -466,7 +482,7 @@ def api_likes():
         return jsonify({"error": "Сначала укажите и сохраните OAuth-токен в настройках."}), 400
     try:
         client = Client(token).init()
-        likes_short = client.users_likes_tracks()
+        likes_short = fetch_fresh_likes(client, "обновление списка в интерфейсе")
         log_likes_snapshot(likes_short, "обновление списка в интерфейсе")
         track_ids = [f"{t.id}:{t.album_id}" if t.album_id else str(t.id) for t in likes_short]
         full_tracks = client.tracks(track_ids)
