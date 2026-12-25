@@ -392,7 +392,6 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
                             )
                         stats["downloaded"] += 1
                         invalidate_files_cache()
-                        rebuild_sync_playlist(save_dir)
                         add_log(f"✓ Скачан: {state['current_track']}")
                     except Exception as e:
                         stats["failed"] += 1
@@ -419,6 +418,7 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
     except Exception as e:
         add_log(f"Критическая ошибка: {e}")
     finally:
+        rebuild_sync_playlist(save_dir)
         state["is_running"] = False
         state["current_track"] = ""
         add_log("Задача завершена.")
