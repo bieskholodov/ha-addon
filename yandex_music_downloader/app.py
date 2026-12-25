@@ -373,6 +373,58 @@ def api_likes_count():
         return jsonify({"error": f"Не удалось обновить число лайков: {e}"}), 500
 
 
+@app.route("/api/likes/remove", methods=["POST"])
+def api_likes_remove():
+    """Remove selected tracks from the authenticated user's Yandex Music likes."""
+    settings = load_settings()
+    token = settings.get("token", "").strip()
+    if not token:
+        return jsonify({"error": "Сначала укажите и сохраните OAuth-токен Яндекс Музыки."}), 400
+
+    data = request.get_json(silent=True) or {}
+    raw_tracks = data.get("tracks", [])
+    if not isinstance(raw_tracks, list) or not raw_tracks:
+        return jsonify({"error": "Не выбраны треки для удаления."}), 400
+    if len(raw_tracks) > 500:
+        return jsonify({"error": "За один запрос можно удалить не более 500 треков."}), 400
+
+    try:
+        from yandex_music import Client, TrackId
+        client = Client(token).init()
+        likes = client.users_likes_tracks() or []
+        liked_ids = {str(track.id) for track in likes if getattr(track, "id", None) is not None}
+
+        selected = {}
+        for value in raw_tracks:
+            parts = str(value).split(":", 1)
+            track_id = parts[0].strip()
+            if not track_id.isdigit():
+                continue
+            album_id = parts[1].strip() if len(parts) > 1 else ""
+            # Only remove tracks that are still present in the account's current likes.
+            if track_id in liked_ids:
+                selected[(track_id, album_id)] = TrackId(int(track_id), int(album_id) if album_id.isdigit() else None)
+
+        if not selected:
+            return jsonify({"removed": 0, "skipped": len(raw_tracks),
+                            "message": "Выбранные треки уже отсутствуют в избранном или не удалось проверить их ID."})
+
+        # The API expects TrackId objects; send bounded batches to avoid oversized requests.
+        ids = list(selected.values())
+        removed = 0
+        for start in range(0, len(ids), 100):
+            batch = ids[start:start + 100]
+            client.users_likes_tracks_remove(batch)
+            removed += len(batch)
+
+        add_log(f"Из избранного Яндекс Музыки удалено треков: {removed}.")
+        return jsonify({"removed": removed, "skipped": len(raw_tracks) - len(selected),
+                        "message": f"Удалено из избранного: {removed}."})
+    except Exception as e:
+        app.logger.exception("Failed to remove selected Yandex Music likes")
+        return jsonify({"error": f"Не удалось удалить треки из избранного: {e}"}), 500
+
+
 @app.route("/api/likes", methods=["GET"])
 def api_likes():
     settings = load_settings()
