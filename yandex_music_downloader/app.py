@@ -3,6 +3,7 @@ import json
 import threading
 import subprocess
 import time
+import logging
 from datetime import datetime
 from pathlib import Path
 from flask import Flask, render_template, request, jsonify, send_file, abort
@@ -10,6 +11,16 @@ from yandex_music import Client
 from werkzeug.exceptions import HTTPException
 
 app = Flask(__name__, template_folder="/templates")
+
+
+class StatusAccessLogFilter(logging.Filter):
+    """Keep routine UI polling out of the add-on log, without hiding other requests."""
+    def filter(self, record):
+        message = record.getMessage()
+        return not ('"GET /api/status ' in message or '"GET /api/status?' in message)
+
+
+logging.getLogger("werkzeug").addFilter(StatusAccessLogFilter())
 
 @app.errorhandler(Exception)
 def handle_api_error(error):

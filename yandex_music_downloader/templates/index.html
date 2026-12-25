@@ -40,5 +40,5 @@ $('files').addEventListener('change',updateDeleteButton);$('refreshFiles').oncli
 $('searchFiles').addEventListener('input',()=>{currentFilePage=1;renderFiles()});$('pageSize').onchange=()=>{currentFilePage=1;renderFiles()};$('prevFiles').onclick=()=>{if(currentFilePage>1){currentFilePage--;renderFiles()}};$('nextFiles').onclick=()=>{currentFilePage++;renderFiles()};
 $('selectFilesAll').onclick=()=>{const boxes=[...document.querySelectorAll('.file-check')];const all=boxes.length&&boxes.every(c=>c.checked);boxes.forEach(c=>c.checked=!all);updateDeleteButton()};
 $('deleteSelected').onclick=async()=>{const paths=[...document.querySelectorAll('.file-check:checked')].map(c=>c.dataset.path);if(!paths.length)return;if(!confirm('Удалить выбранные '+paths.length+' файлов без возможности восстановления?'))return;try{const d=await api('api/files/delete',{method:'POST',body:JSON.stringify({paths})});$('message').textContent='Удалено файлов: '+d.deleted;await refreshFiles()}catch(e){$('message').textContent=e.message}};
-loadSettings();refreshStatus();refreshFiles();setInterval(refreshStatus,1000);
+loadSettings();refreshStatus();refreshFiles();setInterval(refreshStatus,3000);
 </script></body></html>
