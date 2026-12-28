@@ -414,9 +414,52 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
                                 covers_cache=covers_cache,
                                 compatibility_level=1,
                             )
+                        # Verify the downloaded audio against the duration supplied by Yandex.
+                        # Some API responses can produce short preview files while the downloader
+                        # otherwise reports success. Never keep such a file as a full track.
+                        from mutagen import File as MutagenFile
+                        output_path = _Path(downloadable.path)
+                        expected_seconds = (
+                            float(getattr(track, "duration_ms", 0) or 0) / 1000.0
+                        )
+                        audio_check = MutagenFile(str(output_path))
+                        actual_seconds = (
+                            float(audio_check.info.length)
+                            if audio_check and getattr(audio_check, "info", None)
+                            else 0.0
+                        )
+                        info = downloadable.download_info
+                        codec_name = getattr(getattr(info, "file_format", None), "codec", None)
+                        codec_name = getattr(codec_name, "name", str(codec_name or "unknown"))
+                        bitrate = getattr(info, "bitrate", None)
+                        add_log(
+                            f"Проверка аудио: API quality={getattr(info, 'quality', 'unknown')}, "
+                            f"codec={codec_name}, bitrate={bitrate}, "
+                            f"длительность API={expected_seconds:.1f} с, файл={actual_seconds:.1f} с."
+                        )
+                        if (
+                            expected_seconds >= 90
+                            and actual_seconds > 0
+                            and actual_seconds < expected_seconds * 0.75
+                            and expected_seconds - actual_seconds > 20
+                        ):
+                            try:
+                                output_path.unlink(missing_ok=True)
+                            finally:
+                                invalidate_files_cache()
+                            raise RuntimeError(
+                                f"Скачан короткий фрагмент вместо полной записи: "
+                                f"{actual_seconds:.1f} с из ожидаемых {expected_seconds:.1f} с. "
+                                f"Файл удалён; проверьте доступность полной версии трека в аккаунте Яндекс Музыки."
+                            )
+                        if actual_seconds <= 0:
+                            raise RuntimeError(
+                                "Не удалось прочитать длительность скачанного аудиофайла; "
+                                "загрузка не засчитана как успешная."
+                            )
                         stats["downloaded"] += 1
                         invalidate_files_cache()
-                        add_log(f"✓ Скачан: {state['current_track']}")
+                        add_log(f"✓ Скачан: {state['current_track']} ({actual_seconds:.1f} с)")
                     except Exception as e:
                         stats["failed"] += 1
                         add_log(f"✗ Ошибка трека {track_arg}: {e}")
