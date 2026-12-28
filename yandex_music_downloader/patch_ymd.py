@@ -67,3 +67,63 @@ if old not in source:
     raise SystemExit("Expected ymd.core.py cover block not found; refusing to patch an unknown version")
 core_path.write_text(source.replace(old, new, 1), encoding="utf-8")
 print(f"Patched album-cover cache in {core_path}")
+
+
+# The upstream downloader's custom signed get-file-info request can still return
+# preview clips for some accounts. Delegate this request to the official API
+# client method introduced in yandex-music 3.3.1 instead.
+api_path = core_path.parent / "api.py"
+api_source = api_path.read_text(encoding="utf-8")
+marker = "# HA_ADDON_OFFICIAL_FILE_INFO_PATCH"
+if marker not in api_source:
+    api_source += r'''
+
+# HA_ADDON_OFFICIAL_FILE_INFO_PATCH
+def get_download_info(track: Track, quality: ApiTrackQuality) -> CustomDownloadInfo:
+    """Use the maintained yandex-music client implementation for full-track URLs."""
+    quality_name = {
+        ApiTrackQuality.LOW: "nq",
+        ApiTrackQuality.NORMAL: "hq",
+        ApiTrackQuality.LOSSLESS: "lossless",
+    }.get(quality, str(quality))
+
+    get_file_info = getattr(track, "get_file_info", None)
+    if not callable(get_file_info):
+        raise RuntimeError(
+            "Установленная yandex-music не поддерживает track.get_file_info(); "
+            "обновите образ дополнения."
+        )
+
+    response = get_file_info(
+        quality=quality_name,
+        codecs=list(FILE_FORMAT_MAPPING.keys()),
+    )
+    if response is None:
+        raise RuntimeError(
+            f"Яндекс Музыка не вернула информацию о полном аудио (quality={quality_name})."
+        )
+
+    payload = getattr(response, "download_info", None) or response
+    raw_codec = getattr(payload, "codec", None)
+    file_format = FILE_FORMAT_MAPPING.get(str(raw_codec))
+    if file_format is None:
+        raise ValueError(f"Неизвестный кодек в ответе get_file_info: {raw_codec!r}")
+
+    urls = list(getattr(payload, "urls", None) or [])
+    if not urls:
+        raise RuntimeError(
+            f"get_file_info не вернул URL аудио (quality={quality_name}, codec={raw_codec})."
+        )
+
+    return CustomDownloadInfo(
+        quality=str(getattr(payload, "quality", quality_name)),
+        file_format=file_format,
+        urls=urls,
+        decryption_key=getattr(payload, "key", None),
+        bitrate=int(getattr(payload, "bitrate", 0) or 0),
+    )
+'''
+    api_path.write_text(api_source, encoding="utf-8")
+    print(f"Patched official get_file_info in {api_path}")
+else:
+    print(f"Official get_file_info patch already present in {api_path}")
