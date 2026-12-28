@@ -66,7 +66,7 @@ def load_settings():
         "schedule_enabled": False,
         "schedule_time": "03:00",
         "delete_unliked": False,
-        "short_file_limit": "0:31"
+        "short_file_limit": "00.31"
     }
     if os.path.exists(SETTINGS_FILE):
         try:
@@ -669,7 +669,7 @@ def api_files_delete_short():
     """Delete audio files whose readable duration is at or below the configured limit."""
     settings = load_settings()
     save_dir = Path(settings.get("save_dir", "/media/YandexLiked")).resolve()
-    raw_limit = str((request.json or {}).get("limit", settings.get("short_file_limit", "0:31"))).strip()
+    raw_limit = str((request.json or {}).get("limit", settings.get("short_file_limit", "00.31"))).strip()
     try:
         # Accept MM:SS or MM.SS (for example 0:31 or 0.31); plain numbers mean seconds.
         if ":" in raw_limit or "." in raw_limit:
@@ -686,7 +686,7 @@ def api_files_delete_short():
         if limit_seconds <= 0 or limit_seconds > 86400:
             raise ValueError
     except (TypeError, ValueError):
-        return jsonify({"error": "Укажите длительность в формате 0:31, 0.31 или в секундах (например, 31)."}), 400
+        return jsonify({"error": "Укажите длительность в формате 00.31 (минуты.секунды) или в секундах (например, 31)."}), 400
 
     if not save_dir.is_dir():
         return jsonify({"error": "Папка музыки не найдена: " + str(save_dir)}), 400
