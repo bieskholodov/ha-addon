@@ -453,9 +453,11 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
                                 f"Файл удалён; проверьте доступность полной версии трека в аккаунте Яндекс Музыки."
                             )
                         if actual_seconds <= 0:
+                            output_path.unlink(missing_ok=True)
+                            invalidate_files_cache()
                             raise RuntimeError(
                                 "Не удалось прочитать длительность скачанного аудиофайла; "
-                                "загрузка не засчитана как успешная."
+                                "повреждённый файл удалён, загрузка не засчитана как успешная."
                             )
                         stats["downloaded"] += 1
                         invalidate_files_cache()
