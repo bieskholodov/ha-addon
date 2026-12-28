@@ -65,7 +65,8 @@ def load_settings():
         "lyrics_format": "none",
         "schedule_enabled": False,
         "schedule_time": "03:00",
-        "delete_unliked": False
+        "delete_unliked": False,
+        "short_file_limit": "0:31"
     }
     if os.path.exists(SETTINGS_FILE):
         try:
@@ -660,6 +661,79 @@ def api_files():
     return jsonify({
         "files": files_list,
         "total_size_mb": round(total_bytes / (1024 * 1024), 2)
+    })
+
+
+@app.route("/api/files/delete-short", methods=["POST"])
+def api_files_delete_short():
+    """Delete audio files whose readable duration is at or below the configured limit."""
+    settings = load_settings()
+    save_dir = Path(settings.get("save_dir", "/media/YandexLiked")).resolve()
+    raw_limit = str((request.json or {}).get("limit", settings.get("short_file_limit", "0:31"))).strip()
+    try:
+        # Accept MM:SS or MM.SS (for example 0:31 or 0.31); plain numbers mean seconds.
+        if ":" in raw_limit or "." in raw_limit:
+            separator = ":" if ":" in raw_limit else "."
+            parts = raw_limit.split(separator)
+            if len(parts) != 2 or not all(part.strip().isdigit() for part in parts):
+                raise ValueError
+            minutes, seconds = (int(part.strip()) for part in parts)
+            if seconds >= 60:
+                raise ValueError
+            limit_seconds = minutes * 60 + seconds
+        else:
+            limit_seconds = float(raw_limit)
+        if limit_seconds <= 0 or limit_seconds > 86400:
+            raise ValueError
+    except (TypeError, ValueError):
+        return jsonify({"error": "Укажите длительность в формате 0:31, 0.31 или в секундах (например, 31)."}), 400
+
+    if not save_dir.is_dir():
+        return jsonify({"error": "Папка музыки не найдена: " + str(save_dir)}), 400
+
+    audio_exts = {".flac", ".mp3", ".m4a", ".aac", ".ogg", ".wav"}
+    deleted = 0
+    skipped = 0
+    deleted_paths = []
+    for root, _, names in os.walk(save_dir):
+        for name in names:
+            target = Path(root) / name
+            if target.suffix.lower() not in audio_exts:
+                continue
+            try:
+                from mutagen import File as MutagenFile
+                audio = MutagenFile(str(target))
+                duration = float(audio.info.length) if audio and getattr(audio, "info", None) else None
+                if duration is None:
+                    skipped += 1
+                    continue
+                if duration <= limit_seconds:
+                    target.unlink()
+                    deleted += 1
+                    deleted_paths.append(str(target.relative_to(save_dir)))
+            except (OSError, ValueError, TypeError, AttributeError):
+                skipped += 1
+
+    if deleted:
+        # Remove empty album folders left behind, without touching the library root.
+        for rel in deleted_paths:
+            parent = (save_dir / rel).parent
+            while parent != save_dir and parent.exists():
+                try:
+                    parent.rmdir()
+                    parent = parent.parent
+                except OSError:
+                    break
+        invalidate_files_cache()
+        playlist_result = rebuild_sync_playlist(save_dir)
+    else:
+        playlist_result = {"written": False, "tracks": 0}
+    return jsonify({
+        "status": "ok",
+        "deleted": deleted,
+        "skipped": skipped,
+        "limit_seconds": limit_seconds,
+        "playlist": playlist_result
     })
 
 
