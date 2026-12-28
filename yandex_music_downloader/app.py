@@ -104,12 +104,35 @@ PLAYLIST_NAME = "MusicSync.m3u8"
 AUDIO_EXTENSIONS = {".mp3", ".flac", ".m4a", ".aac", ".ogg", ".wav"}
 
 
+def remove_empty_directories(save_dir=None):
+    """Remove empty subdirectories bottom-up, never removing the configured library root."""
+    root = Path(save_dir or load_settings().get("save_dir", DEFAULT_SAVE_DIR)).resolve()
+    if not root.is_dir():
+        return 0
+    removed = 0
+    # Bottom-up traversal ensures a parent becomes empty after its child is removed.
+    for current, dirs, _ in os.walk(root, topdown=False):
+        current_path = Path(current)
+        if current_path == root:
+            continue
+        try:
+            current_path.rmdir()
+            removed += 1
+            add_log("Удалена пустая папка: " + str(current_path.relative_to(root)))
+        except OSError:
+            # Keep folders that contain any file, hidden item, or non-empty child directory.
+            pass
+    return removed
+
+
 def rebuild_sync_playlist(save_dir=None):
     """Rebuild a portable M3U from audio files that currently exist."""
     root = Path(save_dir or load_settings().get("save_dir", DEFAULT_SAVE_DIR)).resolve()
     if not root.is_dir():
         return {"written": False, "tracks": 0, "reason": "media folder unavailable"}
 
+    # Clean up empty album/artist folders, including folders emptied by external sync.
+    remove_empty_directories(root)
     playlist = root / PLAYLIST_NAME
     entries = []
     try:
