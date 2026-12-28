@@ -608,10 +608,15 @@ def api_status():
 
 @app.route("/api/files", methods=["GET"])
 def api_files():
+    """Return audio tracks for the UI plus independent counts for the whole folder."""
     settings = load_settings()
     save_dir = Path(settings.get("save_dir", "/media/YandexLiked"))
-    if not save_dir.exists():
-        return jsonify({"files": [], "total_size_mb": 0})
+    if not save_dir.exists() or not save_dir.is_dir():
+        return jsonify({
+            "files": [], "total_size_mb": 0, "audio_size_mb": 0,
+            "total_size_all_mb": 0, "total_objects": 0, "total_files": 0,
+            "total_dirs": 0, "audio_count": 0, "other_files_count": 0
+        })
 
     root_key = str(save_dir.resolve())
     now = time.monotonic()
@@ -620,26 +625,49 @@ def api_files():
             _files_cache["files"] is not None
             and _files_cache["root"] == root_key
             and now - _files_cache["at"] < 5.0
+            and all(key in _files_cache for key in (
+                "total_bytes", "total_size_all_bytes", "total_objects",
+                "total_files", "total_dirs", "other_files_count"
+            ))
         )
         if cache_valid:
             files_list = [dict(item) for item in _files_cache["files"]]
-            total_bytes = _files_cache["total_bytes"]
+            audio_bytes = _files_cache["total_bytes"]
+            total_size_all_bytes = _files_cache["total_size_all_bytes"]
+            total_objects = _files_cache["total_objects"]
+            total_files = _files_cache["total_files"]
+            total_dirs = _files_cache["total_dirs"]
+            other_files_count = _files_cache["other_files_count"]
         else:
             files_list = []
-            total_bytes = 0
-            audio_exts = {".flac", ".mp3", ".m4a", ".aac", ".ogg", ".wav", ".lrc"}
-            for root, _, files in os.walk(save_dir):
-                for fname in files:
-                    if os.path.splitext(fname)[1].lower() not in audio_exts:
-                        continue
+            audio_bytes = 0
+            total_size_all_bytes = 0
+            total_objects = 0
+            total_files = 0
+            total_dirs = 0
+            other_files_count = 0
+            # Keep the UI track list limited to playable audio formats.
+            audio_exts = {".flac", ".mp3", ".m4a", ".aac", ".ogg", ".wav"}
+            for root, dirs, names in os.walk(save_dir):
+                # Count directories as objects, but not the selected root folder itself.
+                total_dirs += len(dirs)
+                total_objects += len(dirs)
+                for fname in names:
                     full_p = Path(root) / fname
                     try:
                         stat = full_p.stat()
                     except OSError:
                         continue
+                    total_files += 1
+                    total_objects += 1
+                    total_size_all_bytes += stat.st_size
+                    suffix = full_p.suffix.lower()
+                    if suffix not in audio_exts:
+                        other_files_count += 1
+                        continue
                     rel_p = str(full_p.relative_to(save_dir))
                     size_b = stat.st_size
-                    total_bytes += size_b
+                    audio_bytes += size_b
                     files_list.append({
                         "path": rel_p,
                         "name": fname,
@@ -647,7 +675,16 @@ def api_files():
                         "modified": int(stat.st_mtime),
                         "cover": "/api/files/cover?path=" + __import__("urllib.parse", fromlist=["quote"]).quote(rel_p)
                     })
-            _files_cache.update({"at": now, "root": root_key, "files": [dict(item) for item in files_list], "total_bytes": total_bytes})
+            _files_cache.update({
+                "at": now, "root": root_key,
+                "files": [dict(item) for item in files_list],
+                "total_bytes": audio_bytes,
+                "total_size_all_bytes": total_size_all_bytes,
+                "total_objects": total_objects,
+                "total_files": total_files,
+                "total_dirs": total_dirs,
+                "other_files_count": other_files_count
+            })
 
     sort = request.args.get("sort", "name")
     if sort == "newest":
@@ -660,7 +697,14 @@ def api_files():
         files_list.sort(key=lambda x: x["name"].casefold())
     return jsonify({
         "files": files_list,
-        "total_size_mb": round(total_bytes / (1024 * 1024), 2)
+        "total_size_mb": round(audio_bytes / (1024 * 1024), 2),
+        "audio_size_mb": round(audio_bytes / (1024 * 1024), 2),
+        "total_size_all_mb": round(total_size_all_bytes / (1024 * 1024), 2),
+        "total_objects": total_objects,
+        "total_files": total_files,
+        "total_dirs": total_dirs,
+        "audio_count": len(files_list),
+        "other_files_count": other_files_count
     })
 
 
