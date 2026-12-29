@@ -1,5 +1,5 @@
 name: "Yandex Music Downloader UI"
-description: "Веб-интерфейс для выборочного скачивания и управления музыкой из Яндекс Музыки"
+description: "Web interface for downloading and managing Yandex Music tracks, playlists, and a local music library"
 url: "https://github.com/bieskholodov/ha-addon/"
 version: "2.0.92"
 slug: "yandex_music_downloader"
