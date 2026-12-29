@@ -306,7 +306,7 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
                 if not playlist_id.isdigit():
                     raise ValueError("ID плейлиста должен быть числом.")
                 add_log(f"Получение плейлиста через API: владелец {owner}, ID {playlist_id}…")
-                playlist = client.playlist(str(owner), str(playlist_id))
+                playlist = client.users_playlists(int(playlist_id), user_id=str(owner))
                 selected_tracks = []
                 for item in (getattr(playlist, "tracks", None) or []):
                     track = getattr(item, "track", None) or item
