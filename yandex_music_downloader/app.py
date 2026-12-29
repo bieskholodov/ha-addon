@@ -379,9 +379,35 @@ def run_download_worker(mode, selected_tracks, settings):
                     state["progress"]["current"] = index
             add_log(f"Итог конвертации: создано {state['progress'].get('converted', 0)}, уже было {state['progress'].get('existing', 0)}, ошибок {state['progress'].get('failed', 0)}. Папка: {output_root}")
             invalidate_files_cache()
-        elif mode in ("all_likes", "selected_likes", "full_sync"):
+        elif mode in ("all_likes", "selected_likes", "full_sync", "playlist_sync"):
             tracks_to_download = selected_tracks
             full_liked_tracks = None
+            playlist_sync_tracks = None
+            if mode == "playlist_sync":
+                uid = str(settings.get("sync_playlist_uid", "")).strip()
+                kind = str(settings.get("sync_playlist_kind", "")).strip()
+                if not uid or not kind:
+                    raise RuntimeError("Сначала выберите плейлист для синхронизации и сохраните настройки.")
+                add_log("Получение треков выбранного плейлиста…")
+                playlist_client = Client(token).init()
+                playlist_obj = playlist_client.users_playlists(int(kind), user_id=int(uid))
+                playlist_items = getattr(playlist_obj, "tracks", None) or []
+                playlist_ids = []
+                for item in playlist_items:
+                    tr = getattr(item, "track", None) or item
+                    track_id = getattr(tr, "id", None)
+                    album_id = getattr(tr, "album_id", None)
+                    if track_id is not None:
+                        playlist_ids.append(str(track_id) + (":" + str(album_id) if album_id else ""))
+                if not playlist_ids:
+                    raise RuntimeError("Плейлист пуст или API не вернул треки. Локальные файлы сохранены.")
+                playlist_sync_tracks = playlist_client.tracks(playlist_ids)
+                requested_ids = {str(x).split(":", 1)[0] for x in playlist_ids}
+                returned_ids = {str(t.id) for t in (playlist_sync_tracks or []) if getattr(t, "id", None) is not None}
+                if returned_ids != requested_ids:
+                    raise RuntimeError("Синхронизация отменена: API вернул неполные метаданные плейлиста. Локальные файлы сохранены.")
+                tracks_to_download = playlist_ids
+                add_log("Плейлист проверен: " + str(len(playlist_ids)) + " треков. Сверка будет по ожидаемым путям из метаданных, а не по тегам файлов.")
             if mode in ("all_likes", "full_sync"):
                 add_log("Получение полного списка «Мне нравится» из API...")
                 client = Client(token).init()
@@ -563,7 +589,25 @@ def run_download_worker(mode, selected_tracks, settings):
 
             if not state["stop_requested"]:
                 add_log(f"Итог: новых скачано {stats['downloaded']}; уже были на диске {stats['existing']}; ошибки {stats['failed']}; API не вернул {stats['unavailable']}.")
-                if mode == "full_sync":
+                if mode == "playlist_sync":
+                    if stats["failed"] or stats["unavailable"]:
+                        add_log("Очистка отменена: часть треков плейлиста не удалось проверить или скачать. Локальные файлы сохранены.")
+                    else:
+                        expected_paths = set()
+                        for playlist_track in playlist_sync_tracks or []:
+                            base = Path(save_dir) / core.prepare_base_path(Path(path_pattern), playlist_track)
+                            expected_paths.update(str(Path(str(base) + suffix).resolve()) for suffix in core.AUDIO_FILE_SUFFIXES)
+                        root = Path(save_dir).resolve()
+                        removed = 0
+                        audio_exts = {".flac", ".mp3", ".m4a", ".aac", ".ogg", ".wav", ".opus"}
+                        for local_file in root.rglob("*"):
+                            if local_file.is_file() and local_file.suffix.lower() in audio_exts and str(local_file.resolve()) not in expected_paths:
+                                local_file.unlink()
+                                removed += 1
+                                add_log("Удалён файл, отсутствующий в выбранном плейлисте: " + str(local_file.relative_to(root)))
+                        invalidate_files_cache()
+                        add_log("Синхронизация плейлиста завершена: скачано " + str(stats["downloaded"]) + ", уже было " + str(stats["existing"]) + ", удалено файлов вне плейлиста " + str(removed) + ".")
+                elif mode == "full_sync":
                     if stats["failed"] or stats["unavailable"]:
                         add_log("Удаление устаревших файлов отменено: загрузка завершилась с ошибками. Локальная медиатека сохранена.")
                     else:
@@ -736,6 +780,27 @@ def api_likes():
     except Exception as e:
         return jsonify({"error": f"Не удалось загрузить список лайков: {e}"}), 500
 
+
+@app.route("/api/playlists", methods=["GET"])
+def api_playlists():
+    settings = load_settings()
+    token = settings.get("token", "").strip()
+    if not token:
+        return jsonify({"error": "Сначала укажите и сохраните OAuth-токен Яндекс Музыки."}), 400
+    try:
+        client = Client(token).init()
+        playlists = client.users_playlists_list() or []
+        result = []
+        for playlist in playlists:
+            uid = getattr(playlist, "uid", None)
+            kind = getattr(playlist, "kind", None)
+            if uid is None or kind is None:
+                continue
+            result.append({"uid": str(uid), "kind": str(kind), "title": str(getattr(playlist, "title", None) or ("Плейлист " + str(kind))), "track_count": int(getattr(playlist, "track_count", 0) or 0)})
+        return jsonify({"playlists": result})
+    except Exception as e:
+        app.logger.exception("Не удалось получить плейлисты Яндекс Музыки")
+        return jsonify({"error": "Не удалось получить плейлисты: " + str(e)}), 500
 
 @app.route("/api/download", methods=["POST"])
 def api_download():
