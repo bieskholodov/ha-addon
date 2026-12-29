@@ -4,6 +4,9 @@ import threading
 import subprocess
 import time
 import logging
+import tempfile
+import shutil
+
 from datetime import datetime
 from pathlib import Path
 from flask import Flask, render_template, request, jsonify, send_file, abort
@@ -282,7 +285,96 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
         base_cmd.append("--skip-existing")
 
     try:
-        if mode == "url":
+        if mode == "playlist_mp3":
+            if not custom_url:
+                add_log("ОШИБКА: Укажите ссылку на плейлист Яндекс Музыки.")
+                return
+            output_dir = str(settings.get("playlist_mp3_dir", "/media/YandexPlaylistMP3")).strip()
+            if not output_dir:
+                add_log("ОШИБКА: Укажите папку для MP3-плейлиста.")
+                return
+            output_root = Path(output_dir).expanduser().resolve()
+            output_root.mkdir(parents=True, exist_ok=True)
+            temp_root = Path(tempfile.mkdtemp(prefix="ymd_playlist_"))
+            add_log(f"Загрузка плейлиста во временную папку; итоговые MP3 будут сохранены плоско в: {output_root}")
+            state["current_track"] = "Загрузка плейлиста"
+            state["progress"] = {"current": 0, "total": 0}
+            cmd = [
+                "yandex-music-downloader", "--token", token, "--quality", quality,
+                "--dir", str(temp_root), "--path-pattern", "#artist - #title",
+                "--lyrics-format", "none", "--url", custom_url
+            ]
+            if embed_cover:
+                cmd.append("--embed-cover")
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+            for line in proc.stdout:
+                if state["stop_requested"]:
+                    proc.terminate()
+                    add_log("Отправлена команда остановки загрузчику.")
+                    break
+                if line.strip():
+                    add_log(line.strip())
+            code = proc.wait()
+            if state["stop_requested"]:
+                add_log("Конвертация отменена: задача остановлена.")
+            elif code != 0:
+                add_log(f"✗ Загрузчик плейлиста завершился с кодом {code}; конвертация не запущена.")
+            else:
+                from mutagen import File as MutagenFile
+                audio_exts = {".mp3", ".flac", ".m4a", ".aac", ".ogg", ".wav", ".opus"}
+                sources = sorted(p for p in temp_root.rglob("*") if p.is_file() and p.suffix.lower() in audio_exts)
+                state["progress"] = {"current": 0, "total": len(sources), "converted": 0, "existing": 0, "failed": 0}
+                add_log(f"Загрузчик подготовил {len(sources)} аудиофайлов. Конвертирую в MP3 в одну папку.")
+                for index, source in enumerate(sources, 1):
+                    if state["stop_requested"]:
+                        break
+                    state["current_track"] = source.stem
+                    try:
+                        audio = MutagenFile(str(source), easy=True)
+                        tags = audio.tags if audio else None
+                        artist_values = (tags.get("artist", []) or tags.get("albumartist", [])) if tags else []
+                        title_values = tags.get("title", []) if tags else []
+                        artist = str(artist_values[0]) if artist_values else ""
+                        title = str(title_values[0]) if title_values else source.stem
+                        def safe_name(value):
+                            value = "".join("_" if c in '<>:"/\\|?*' or ord(c) < 32 else c for c in str(value))
+                            return " ".join(value.split()).strip(" .")[:150] or "Без названия"
+                        base_name = safe_name((artist + " - " if artist else "") + title)
+                        target = output_root / (base_name + ".mp3")
+                        suffix = 2
+                        while target.exists() and not skip_existing:
+                            target = output_root / (base_name + f" ({suffix}).mp3")
+                            suffix += 1
+                        if target.exists() and skip_existing:
+                            state["progress"]["existing"] += 1
+                            add_log(f"Пропуск существующего MP3: {target.name}")
+                        else:
+                            temp_target = target.with_name(target.stem + ".tmp.mp3")
+                            ffmpeg = shutil.which("ffmpeg")
+                            if not ffmpeg:
+                                raise RuntimeError("ffmpeg не найден в контейнере.")
+                            result = subprocess.run(
+                                [ffmpeg, "-nostdin", "-y", "-v", "error", "-i", str(source),
+                                 "-map", "0:a:0", "-vn", "-codec:a", "libmp3lame", "-q:a", "2",
+                                 "-map_metadata", "0", "-id3v2_version", "3", str(temp_target)],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=900
+                            )
+                            if result.returncode != 0 or not temp_target.is_file() or temp_target.stat().st_size == 0:
+                                temp_target.unlink(missing_ok=True)
+                                raise RuntimeError((result.stderr or "ffmpeg не создал MP3")[-800:])
+                            temp_target.replace(target)
+                            state["progress"]["converted"] += 1
+                            add_log(f"✓ MP3: {target.name}")
+                    except Exception as e:
+                        state["progress"]["failed"] += 1
+                        add_log(f"✗ Не удалось преобразовать {source.name}: {e}")
+                    finally:
+                        state["progress"]["current"] = index
+                add_log(f"Итог MP3-плейлиста: создано {state['progress'].get('converted', 0)}, уже было {state['progress'].get('existing', 0)}, ошибок {state['progress'].get('failed', 0)}. Папка: {output_root}")
+            shutil.rmtree(temp_root, ignore_errors=True)
+            invalidate_files_cache()
+        elif mode == "url":
+
             if not custom_url:
                 add_log("ОШИБКА: Не указана ссылка для скачивания.")
                 return
