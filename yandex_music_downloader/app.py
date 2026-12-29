@@ -998,8 +998,21 @@ def api_files_stream():
     return "Not found", 404
 
 
+_background_workers_lock = threading.Lock()
+_background_workers_started = False
+
+def start_background_workers():
+    """Start add-on background jobs once in the serving worker process."""
+    global _background_workers_started
+    with _background_workers_lock:
+        if _background_workers_started:
+            return
+        _background_workers_started = True
+        threading.Thread(target=scheduled_sync_worker, daemon=True, name="daily-sync-scheduler").start()
+        threading.Thread(target=playlist_refresh_worker, daemon=True, name="sync-playlist-refresh").start()
+        threading.Thread(target=rebuild_sync_playlist, daemon=True, name="initial-sync-playlist-build").start()
+
+
 if __name__ == "__main__":
-    threading.Thread(target=scheduled_sync_worker, daemon=True, name="daily-sync-scheduler").start()
-    threading.Thread(target=playlist_refresh_worker, daemon=True, name="sync-playlist-refresh").start()
-    rebuild_sync_playlist()
+    start_background_workers()
     app.run(host="0.0.0.0", port=8099, threaded=True)
