@@ -1,5 +1,5 @@
 name: "Yandex Music Downloader UI"
-description: "Web interface for downloading and managing Yandex Music tracks, playlists, and a local music library"
+description: "Download and manage Yandex Music tracks and playlists, with a Syncthing-compatible shared music library"
 url: "https://github.com/bieskholodov/ha-addon/"
 version: "2.0.92"
 slug: "yandex_music_downloader"
@@ -9,7 +9,7 @@ ingress_port: 8099
 ports:
   8099/tcp: 8091
 ports_description:
-  8099/tcp: "Веб-интерфейс загрузчика Яндекс Музыки (внешний порт 8091)"
+  8099/tcp: "Yandex Music Downloader web interface (host port 8091)"
 panel_icon: "mdi:music-box-multiple"
 panel_title: "Яндекс Музыка"
 arch:
