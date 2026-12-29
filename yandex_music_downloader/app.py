@@ -662,7 +662,7 @@ def scheduled_sync_worker():
                     add_log(f"Запуск ежедневной полной синхронизации: {source_name}.")
                     t = threading.Thread(
                         target=run_download_worker,
-                        args=("playlist_sync", [], "", settings),
+                        args=("playlist_sync", [], settings),
                         daemon=True
                     )
                     t.start()
