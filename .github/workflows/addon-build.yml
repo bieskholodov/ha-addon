@@ -3,10 +3,13 @@ name: Build and Publish Add-ons
 on:
   push:
     branches: [main]
+    tags: ["idc-iptv-editor-*"]
     paths:
       - "Amnezia/**"
+      - "IDC-IPTV-Editor/**"
       - "XFCE/**"
       - "webmin/**"
+      - "yandex_music_downloader/**"
       - ".github/workflows/addon-build.yml"
   workflow_dispatch:
 
@@ -14,8 +17,14 @@ permissions:
   contents: read
   packages: write
 
+# Keep the Buildx build record enabled so every matrix build uploads its
+# matching .dockerbuild artifact to the workflow run.
+env:
+  DOCKER_BUILD_RECORD_UPLOAD: "true"
+
 jobs:
   build:
+    name: Build ${{ matrix.dir }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -23,6 +32,10 @@ jobs:
         include:
           - dir: Amnezia
             image: amnezia-wg-easy
+            platforms: linux/amd64
+            build_args: ""
+          - dir: IDC-IPTV-Editor
+            image: idc-iptv-editor
             platforms: linux/amd64
             build_args: ""
           - dir: XFCE
@@ -35,15 +48,23 @@ jobs:
             build_args: |
               BUILD_FROM=ghcr.io/hassio-addons/debian-base/amd64:stable
               BUILD_ARCH=amd64
+          - dir: yandex_music_downloader
+            image: yandex-music-downloader
+            # The current Dockerfile uses an amd64-specific base image.
+            platforms: linux/amd64
+            build_args: ""
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Read version from config.yaml
         id: cfg
+        env:
+          CONFIG_PATH: ${{ matrix.dir }}/config.yaml
         run: |
-          VER=$(python3 -c 'import yaml; print(yaml.safe_load(open("${{ matrix.dir }}/config.yaml"))["version"])')
-          echo "version=$VER" >> $GITHUB_OUTPUT
+          VER=$(python3 -c 'import os, yaml; print(yaml.safe_load(open(os.environ["CONFIG_PATH"]))["version"])')
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
@@ -66,6 +87,10 @@ jobs:
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=raw,value=${{ steps.cfg.outputs.version }}
+            type=ref,event=tag
+          labels: |
+            org.opencontainers.image.source=https://github.com/bieskholodov/ha-addon
+            org.opencontainers.image.title=${{ matrix.dir }}
 
       - name: Build and push
         uses: docker/build-push-action@v6
