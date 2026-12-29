@@ -11,12 +11,13 @@ RUN apk add --no-cache \
 RUN DOMAIN="github.com" && \
     REPO="llistochek/yandex-music-downloader" && \
     curl -fL "https://${DOMAIN}/${REPO}/archive/refs/heads/main.zip" -o /tmp/ymd.zip && \
-    pip3 install --no-cache-dir --break-system-packages flask mutagen "yandex-music==3.3.1" /tmp/ymd.zip && \
+    pip3 install --no-cache-dir --break-system-packages flask gunicorn mutagen "yandex-music==3.3.1" /tmp/ymd.zip && \
     rm -f /tmp/ymd.zip
 
 COPY patch_ymd.py /patch_ymd.py
 RUN python3 /patch_ymd.py
 
+COPY gunicorn.conf.py /gunicorn.conf.py
 COPY run.sh /
 COPY app.py /
 COPY templates /templates
