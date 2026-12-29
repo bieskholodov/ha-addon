@@ -306,17 +306,51 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
             ]
             if embed_cover:
                 cmd.append("--embed-cover")
+            # Read output in a helper thread: iterating over proc.stdout directly can
+            # block forever when the downloader is waiting on the API without printing.
+            # That also prevented the Stop button from being handled.
+            import queue
+            output_queue = queue.Queue()
+
+            def read_playlist_output():
+                try:
+                    for output_line in proc.stdout:
+                        output_queue.put(output_line)
+                finally:
+                    output_queue.put(None)
+
+            cmd.extend(["--timeout", "30", "--tries", "2", "--retry-delay", "2"])
+            add_log("Запускаю yandex-music-downloader для указанной ссылки…")
             proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
-            for line in proc.stdout:
+            reader = threading.Thread(target=read_playlist_output, daemon=True)
+            reader.start()
+            output_finished = False
+            while proc.poll() is None or not output_queue.empty():
                 if state["stop_requested"]:
+                    add_log("Останавливаю загрузчик плейлиста…")
                     proc.terminate()
-                    add_log("Отправлена команда остановки загрузчику.")
+                    try:
+                        proc.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.wait()
                     break
-                if line.strip():
-                    add_log(line.strip())
+                try:
+                    output_line = output_queue.get(timeout=0.25)
+                    if output_line is None:
+                        output_finished = True
+                    elif output_line.strip():
+                        add_log(output_line.strip())
+                except queue.Empty:
+                    pass
+            # Drain any final output emitted as the process exits.
+            while not output_queue.empty():
+                output_line = output_queue.get_nowait()
+                if output_line and output_line.strip():
+                    add_log(output_line.strip())
             code = proc.wait()
             if state["stop_requested"]:
-                add_log("Конвертация отменена: задача остановлена.")
+                add_log("Загрузка плейлиста остановлена пользователем; временные файлы будут удалены.")
             elif code != 0:
                 add_log(f"✗ Загрузчик плейлиста завершился с кодом {code}; конвертация не запущена.")
             else:
