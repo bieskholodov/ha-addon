@@ -181,6 +181,7 @@ core_source = core_path.read_text(encoding="utf-8")
 old_write = """    try:
         temporary_file.write_bytes(data)"""
 new_write = """    try:
+        # HA_ADDON_CREATE_TARGET_DIRECTORY_PATCH
         target_path.parent.mkdir(parents=True, exist_ok=True)
         temporary_file.write_bytes(data)"""
 if marker not in core_source:
