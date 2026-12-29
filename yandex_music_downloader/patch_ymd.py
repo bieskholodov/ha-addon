@@ -94,13 +94,44 @@ def get_download_info(track: Track, quality: ApiTrackQuality) -> CustomDownloadI
             "обновите образ дополнения."
         )
 
-    response = get_file_info(
-        quality=quality_name,
-        codecs=list(FILE_FORMAT_MAPPING.keys()),
-    )
+    # If Yandex rejects a particular quality for an otherwise visible track,
+    # retry with standard lower qualities. This cannot bypass account/region
+    # restrictions; it only handles quality-specific availability.
+    quality_attempts = [quality_name]
+    if quality_name == "lossless":
+        quality_attempts.extend(["hq", "nq"])
+    elif quality_name == "hq":
+        quality_attempts.append("nq")
+
+    response = None
+    last_error = None
+    used_quality = quality_name
+    for candidate_quality in quality_attempts:
+        try:
+            response = get_file_info(
+                quality=candidate_quality,
+                codecs=list(FILE_FORMAT_MAPPING.keys()),
+            )
+            if response is not None:
+                used_quality = candidate_quality
+                break
+        except Exception as exc:
+            last_error = exc
+            if type(exc).__name__ != "UnauthorizedError":
+                raise
+            if candidate_quality == quality_attempts[-1]:
+                raise RuntimeError(
+                    "Яндекс Музыка отклонила запрос полного аудио для качеств "
+                    f"{', '.join(quality_attempts)}: {exc!r}. Возможно, полная "
+                    "версия трека недоступна этому аккаунту или в этом регионе."
+                ) from exc
+
     if response is None:
+        if last_error is not None:
+            raise last_error
         raise RuntimeError(
-            f"Яндекс Музыка не вернула информацию о полном аудио (quality={quality_name})."
+            f"Яндекс Музыка не вернула информацию о полном аудио "
+            f"(quality tried: {', '.join(quality_attempts)})."
         )
 
     payload = getattr(response, "download_info", None) or response
@@ -116,7 +147,7 @@ def get_download_info(track: Track, quality: ApiTrackQuality) -> CustomDownloadI
         )
 
     return CustomDownloadInfo(
-        quality=str(getattr(payload, "quality", quality_name)),
+        quality=str(getattr(payload, "quality", used_quality)),
         file_format=file_format,
         urls=urls,
         decryption_key=getattr(payload, "key", None),
