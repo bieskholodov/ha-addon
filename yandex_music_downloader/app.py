@@ -366,13 +366,28 @@ def run_download_worker(mode, selected_tracks, settings):
                     state["progress"]["current"] = index
             add_log(f"Итог конвертации: создано {state['progress'].get('converted', 0)}, уже было {state['progress'].get('existing', 0)}, ошибок {state['progress'].get('failed', 0)}. Папка: {output_root}")
             invalidate_files_cache()
-        elif mode in ("all_likes", "selected_likes"):
+        elif mode in ("all_likes", "selected_likes", "full_sync"):
             tracks_to_download = selected_tracks
-            if mode == "all_likes":
+            full_liked_tracks = None
+            if mode in ("all_likes", "full_sync"):
                 add_log("Получение полного списка «Мне нравится» из API...")
                 client = Client(token).init()
-                likes = client.users_likes_tracks()
-                if delete_unliked:
+                likes = client.users_likes_tracks() or []
+                tracks_to_download = [
+                    f"{t.id}:{t.album_id}" if t.album_id else str(t.id)
+                    for t in likes if getattr(t, "id", None) is not None
+                ]
+                if mode == "full_sync":
+                    liked_ids = [str(t.id) for t in likes if getattr(t, "id", None) is not None]
+                    if not liked_ids:
+                        raise RuntimeError("Полная синхронизация отменена: API вернул пустой список «Мне нравится»; локальные файлы сохранены.")
+                    add_log(f"Проверка полноты списка перед полной синхронизацией: {len(liked_ids)} треков…")
+                    full_liked_tracks = client.tracks(liked_ids)
+                    returned_ids = {str(t.id) for t in (full_liked_tracks or []) if getattr(t, "id", None) is not None}
+                    if len(full_liked_tracks or []) != len(liked_ids) or returned_ids != set(liked_ids):
+                        raise RuntimeError(f"Полная синхронизация отменена: API вернул неполные метаданные ({len(returned_ids)} из {len(liked_ids)} треков); локальные файлы сохранены.")
+                    add_log("Список «Мне нравится» подтверждён. Сначала проверю и скачаю недостающие треки; удаление будет после успешной загрузки.")
+                elif delete_unliked:
                     add_log("Проверка локальной медиатеки: сначала проверю полноту списка избранного…")
                     try:
                         liked_ids = [str(t.id) for t in likes if getattr(t, "id", None) is not None]
@@ -387,10 +402,6 @@ def run_download_worker(mode, selected_tracks, settings):
                             remove_unliked_files(save_dir, full_liked_tracks)
                     except Exception as e:
                         add_log(f"ОШИБКА синхронизации удаления: список избранного не проверен; файлы не очищены. {e}")
-                tracks_to_download = [
-                    f"{t.id}:{t.album_id}" if t.album_id else str(t.id)
-                    for t in likes
-                ]
 
             total = len(tracks_to_download)
             stats = {"downloaded": 0, "existing": 0, "failed": 0, "unavailable": 0}
@@ -539,7 +550,14 @@ def run_download_worker(mode, selected_tracks, settings):
 
             if not state["stop_requested"]:
                 add_log(f"Итог: новых скачано {stats['downloaded']}; уже были на диске {stats['existing']}; ошибки {stats['failed']}; API не вернул {stats['unavailable']}.")
-                if stats["failed"] or stats["unavailable"]:
+                if mode == "full_sync":
+                    if stats["failed"] or stats["unavailable"]:
+                        add_log("Удаление устаревших файлов отменено: загрузка завершилась с ошибками. Локальная медиатека сохранена.")
+                    else:
+                        add_log("Загрузка проверена без ошибок. Удаляю локальные треки, которых больше нет в «Мне нравится»…")
+                        cleanup = remove_unliked_files(save_dir, full_liked_tracks)
+                        add_log(f"Полная синхронизация завершена: скачано {stats['downloaded']}, уже было {stats['existing']}, удалено устаревших файлов {cleanup.get('deleted', 0)}, пропущено файлов без тегов {cleanup.get('skipped', 0)}.")
+                elif stats["failed"] or stats["unavailable"]:
                     add_log("Синхронизация завершена с предупреждениями: 100% означает, что очередь проверена, а не что каждый трек скачан.")
                 else:
                     add_log("✓ Очередь проверена без ошибок.")
@@ -914,43 +932,23 @@ def api_files_delete_short():
 
 @app.route("/api/files/sync-likes", methods=["POST"])
 def api_files_sync_likes():
-    """Remove local library tracks that are no longer in the user's current Yandex likes."""
+    """Start a full sync: download missing liked tracks, then remove stale local tracks."""
     settings = load_settings()
     token = settings.get("token", "").strip()
     if not token:
         return jsonify({"error": "Сначала укажите и сохраните OAuth-токен Яндекс Музыки."}), 400
-
     save_dir = Path(settings.get("save_dir", "/media/YandexLiked")).resolve()
     if not save_dir.is_dir():
         return jsonify({"error": f"Папка медиатеки не найдена: {save_dir}"}), 400
-
-    try:
-        client = Client(token).init()
-        likes = client.users_likes_tracks() or []
-        liked_ids = [str(track.id) for track in likes if getattr(track, "id", None) is not None]
-        expected_ids = set(liked_ids)
-        if not expected_ids:
-            return jsonify({"error": "Очистка отменена: Яндекс Музыка вернула пустой список «Мне нравится». Локальные файлы не удалены."}), 409
-
-        full_tracks = client.tracks(liked_ids)
-        returned_ids = {str(track.id) for track in (full_tracks or []) if getattr(track, "id", None) is not None}
-        if returned_ids != expected_ids or len(full_tracks or []) < len(expected_ids):
-            return jsonify({"error": f"Очистка отменена: не удалось подтвердить полноту списка избранного ({len(returned_ids)} из {len(expected_ids)} треков). Файлы сохранены."}), 502
-
-        result = remove_unliked_files(str(save_dir), full_tracks)
-        if result.get("protected"):
-            return jsonify({"error": "Очистка отменена: не удалось получить метаданные избранного. Файлы сохранены."}), 409
-        add_log(f"Ручная синхронизация скачанных файлов с «Мне нравится»: удалено {result['deleted']}, пропущено {result['skipped']}.")
-        return jsonify({
-            "status": "ok",
-            "deleted": result["deleted"],
-            "skipped": result["skipped"],
-            "playlist": result.get("playlist", {}),
-            "message": f"Синхронизация завершена. Удалено неактуальных файлов: {result['deleted']}; пропущено файлов без подходящих тегов: {result['skipped']}."
-        })
-    except Exception as e:
-        app.logger.exception("Failed to sync downloaded files with Yandex likes")
-        return jsonify({"error": f"Не удалось синхронизировать скачанные файлы: {e}"}), 500
+    if state["is_running"]:
+        return jsonify({"error": "Другая загрузка или синхронизация уже выполняется."}), 409
+    thread = threading.Thread(
+        target=run_download_worker,
+        args=("full_sync", [], settings),
+        daemon=True,
+    )
+    thread.start()
+    return jsonify({"status": "started", "message": "Полная синхронизация запущена: сначала загрузка недостающих треков, затем удаление устаревших."})
 
 
 @app.route("/api/files/delete", methods=["POST"])
