@@ -137,7 +137,7 @@ cli_source = cli_path.read_text(encoding="utf-8")
 old_playlist_call = "playlist = client.playlist(args.playlist_id)"
 new_playlist_call = """if "/" in str(args.playlist_id):
             playlist_owner, playlist_kind = str(args.playlist_id).split("/", 1)
-            playlist = client.playlist(playlist_kind, user_id=playlist_owner)
+            playlist = client.users_playlists(playlist_kind, user_id=playlist_owner)
         else:
             playlist = client.playlist(args.playlist_id)"""
 if old_playlist_call in cli_source and "playlist_owner, playlist_kind" not in cli_source:
