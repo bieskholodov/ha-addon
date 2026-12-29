@@ -78,10 +78,10 @@ jobs:
           if not isinstance(config["arch"], list) or not config["arch"]:
               raise SystemExit(f"{config_path}: 'arch' must be a non-empty list")
 
-          for name in ("Dockerfile", "run.sh"):
-              path = root / name
-              if not path.is_file():
-                  raise SystemExit(f"Missing required file: {path}")
+          # Add-ons may start directly from Dockerfile/CMD and need not have run.sh.
+          dockerfile = root / "Dockerfile"
+          if not dockerfile.is_file():
+              raise SystemExit(f"Missing required file: {dockerfile}")
 
           # Parse all YAML configuration/build files present in the add-on.
           for path in sorted(root.glob("*.yaml")) + sorted(root.glob("*.yml")):
