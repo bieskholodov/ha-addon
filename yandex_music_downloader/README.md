@@ -1,6 +1,6 @@
 # Yandex Music Downloader UI
 
-A Home Assistant add-on for downloading and managing music from Yandex Music through a built-in web interface. It can download your **Liked Tracks** or a selected playlist, manage local audio files, and maintain a portable playlist for syncing your music library with other devices.
+A Home Assistant add-on for downloading and managing music from Yandex Music through a built-in web interface. It can download your **Liked Tracks** or a selected playlist, manage local audio files, and work with **Syncthing** by keeping a portable playlist in sync with files added to or removed from the shared music folder.
 
 ## Features
 
@@ -14,7 +14,7 @@ A Home Assistant add-on for downloading and managing music from Yandex Music thr
 - **Scheduled sync:** optionally synchronize the selected source daily at a chosen time, using the Home Assistant time zone.
 - **Cleanup:** optionally remove local tracks missing from the selected source and remove audio files shorter than a configured duration.
 - **MP3 conversion:** convert audio files already in the library to MP3 in a separate flat output folder. Original files are not modified and are not downloaded again for this operation.
-- **Portable M3U8 playlist:** automatically maintain `MusicSync.m3u8` from existing MP3, FLAC, M4A, AAC, OGG, and WAV files. The playlist uses relative paths and is refreshed after library changes or detected external file changes.
+- **Syncthing-compatible library:** keep the music folder shared with a phone or another device using Syncthing. The add-on detects external file changes and refreshes `MusicSync.m3u8` from existing MP3, FLAC, M4A, AAC, OGG, and WAV files; paths in the playlist are relative.
 
 ## Installation and setup
 
@@ -33,7 +33,7 @@ When synchronizing a selected playlist or **Liked Tracks**, the add-on compares 
 
 The `MusicSync.m3u8` file is rebuilt from audio files that currently exist in the library. External additions and deletions (for example, from a file manager or Syncthing) are detected by a background check, usually within about 30 seconds. Unchanged playlists are not rewritten unnecessarily.
 
-For two-way file synchronization with a phone, configure Syncthing separately on the server and phone to share the same folder in **Send & Receive** mode. Keep `MusicSync.m3u8` inside that folder. Actual propagation of file deletions depends on the external sync tool's configuration; this add-on does not directly manage files on the phone.
+For two-way file synchronization with a phone, install and configure Syncthing separately on the Home Assistant server and phone, and share the same music folder in **Send & Receive** mode. Keep `MusicSync.m3u8` inside the shared folder so the phone's music player can use the updated playlist. The add-on detects files added or deleted by Syncthing and rebuilds the playlist, typically within about 30 seconds. Syncthing itself transfers the files and handles deletion propagation according to its settings; this add-on does not connect to or control the Syncthing API and does not directly manage the phone's library.
 
 ## Quality options
 
