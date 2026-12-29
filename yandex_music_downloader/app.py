@@ -196,25 +196,31 @@ def playlist_refresh_worker():
 
 
 def remove_unliked_files(save_dir, liked_tracks):
-    """Delete audio files in the configured library that no longer match a liked track."""
+    """Audit local tracks against Yandex likes without deleting uncertain matches."""
     from mutagen import File as MutagenFile
 
     liked_signatures = set()
+    liked_titles = set()
     for track in liked_tracks:
         title = _normalise_tag(getattr(track, "title", ""))
         artists = getattr(track, "artists", None) or []
-        artist = _normalise_tag(", ".join(getattr(item, "name", "") for item in artists))
+        artist_names = [_normalise_tag(getattr(item, "name", "")) for item in artists]
+        artist_names = [name for name in artist_names if name]
+        artist = _normalise_tag(", ".join(artist_names))
+        if title:
+            liked_titles.add(title)
         if title and artist:
             liked_signatures.add((title, artist))
 
-    if not liked_signatures:
-        add_log("Удаление не выполнено: список избранного пуст или не удалось определить метаданные. Файлы сохранены.")
-        return {"deleted": 0, "skipped": 0, "protected": True}
+    if not liked_signatures or not liked_titles:
+        add_log("Проверка устаревших файлов отменена: список избранного пуст или неполный. Все локальные файлы сохранены.")
+        return {"deleted": 0, "candidates": 0, "skipped": 0, "protected": True}
 
     root = Path(save_dir).resolve()
     audio_exts = {".flac", ".mp3", ".m4a", ".aac", ".ogg", ".wav"}
-    removed = 0
+    candidates = 0
     skipped = 0
+    kept_by_title = 0
     for path in root.rglob("*"):
         if not path.is_file() or path.suffix.lower() not in audio_exts:
             continue
@@ -223,29 +229,36 @@ def remove_unliked_files(save_dir, liked_tracks):
             tags = audio.tags if audio else None
             if not tags:
                 skipped += 1
+                add_log(f"Сохранён файл без читаемых тегов (нужна ручная проверка): {path.relative_to(root)}")
                 continue
             title_values = tags.get("title", [])
             artist_values = tags.get("artist", []) or tags.get("albumartist", [])
             title = _normalise_tag(title_values[0] if title_values else "")
-            artist = _normalise_tag(", ".join(artist_values) if artist_values else "")
+            artist = _normalise_tag(", ".join(str(value) for value in artist_values) if artist_values else "")
             if not title or not artist:
                 skipped += 1
+                add_log(f"Сохранён файл без названия или исполнителя (нужна ручная проверка): {path.relative_to(root)}")
                 continue
-            if (title, artist) not in liked_signatures:
-                path.unlink()
-                removed += 1
-                for lyric_ext in (".lrc", ".txt"):
-                    sidecar = path.with_suffix(lyric_ext)
-                    if sidecar.is_file():
-                        sidecar.unlink()
-                add_log(f"Удалён трек, которого больше нет в «Мне нравится»: {path.relative_to(root)}")
+            if (title, artist) in liked_signatures:
+                continue
+            if title in liked_titles:
+                kept_by_title += 1
+                add_log(f"Оставлен файл с совпадающим названием, но отличающимися тегами: {path.relative_to(root)}")
+                continue
+            candidates += 1
+            add_log(f"КАНДИДАТ НА УДАЛЕНИЕ (не удалён; требуется проверка): {path.relative_to(root)}")
         except Exception as e:
             skipped += 1
-            add_log(f"Не удалось проверить файл {path.name}: {e}")
-    add_log(f"Очистка завершена: удалено аудиофайлов {removed}, пропущено файлов без подходящих метаданных {skipped}.")
+            add_log(f"Файл сохранён: не удалось проверить {path.name}: {e}")
+
+    add_log(
+        f"Проверка устаревших файлов завершена: удалено 0; кандидатов на проверку {candidates}; "
+        f"оставлено по совпадению названия при отличии тегов {kept_by_title}; "
+        f"пропущено файлов без подходящих метаданных {skipped}. Автоматическое удаление отключено для защиты библиотеки."
+    )
     playlist_result = rebuild_sync_playlist(root)
     invalidate_files_cache()
-    return {"deleted": removed, "skipped": skipped, "protected": False, "playlist": playlist_result}
+    return {"deleted": 0, "candidates": candidates, "skipped": skipped, "protected": False, "playlist": playlist_result}
 
 
 def run_download_worker(mode, selected_tracks, settings):
@@ -556,7 +569,7 @@ def run_download_worker(mode, selected_tracks, settings):
                     else:
                         add_log("Загрузка проверена без ошибок. Удаляю локальные треки, которых больше нет в «Мне нравится»…")
                         cleanup = remove_unliked_files(save_dir, full_liked_tracks)
-                        add_log(f"Полная синхронизация завершена: скачано {stats['downloaded']}, уже было {stats['existing']}, удалено устаревших файлов {cleanup.get('deleted', 0)}, пропущено файлов без тегов {cleanup.get('skipped', 0)}.")
+                        add_log(f"Полная синхронизация завершена: скачано {stats['downloaded']}, уже было {stats['existing']}, удалено файлов {cleanup.get('deleted', 0)}, кандидатов на проверку {cleanup.get('candidates', 0)}, пропущено файлов без тегов {cleanup.get('skipped', 0)}.")
                 elif stats["failed"] or stats["unavailable"]:
                     add_log("Синхронизация завершена с предупреждениями: 100% означает, что очередь проверена, а не что каждый трек скачан.")
                 else:
