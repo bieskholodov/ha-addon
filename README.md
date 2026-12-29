@@ -9,7 +9,7 @@ A collection of custom add-ons for **Home Assistant OS**: VPN access, music down
 | **[AmneziaWG Easy](./Amnezia)** | AmneziaWG VPN server with client management, configuration, QR codes, and a web interface. | [Setup guide](./Amnezia/README.md) |
 | **[IDC IPTV Editor](./IDC-IPTV-Editor)** | Web-based M3U playlist editor with channel and group management, logos, link checks, IDC scanning, and a built-in player. | [README](./IDC-IPTV-Editor/README.md) |
 | **[Yandex Music Downloader](./yandex_music_downloader)** | Home Assistant web interface for downloading and managing liked tracks from Yandex Music, with quality, cover, lyrics, and file-library options. | [README](./yandex_music_downloader/README.md) |
-| **Webmin](./webmin)** | Browser-based system administration and file management, including supported network and system services. | [Add-on configuration](./webmin/config.yaml) |
+| **[Webmin](./webmin)** | Browser-based system administration and file management, including supported network and system services. | [Add-on configuration](./webmin/config.yaml) |
 | **[Webtop XFCE (Russian)](./XFCE)** | Browser-accessible Linux XFCE desktop with Russian-language defaults and access to configured Home Assistant storage. | [Add-on configuration](./XFCE/config.yaml) |
 
 ## Install this repository
