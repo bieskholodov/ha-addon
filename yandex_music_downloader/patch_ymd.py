@@ -134,17 +134,41 @@ else:
 # Patch the installed CLI to call the API with the explicit owner when present.
 cli_path = core_path.parent / "cli.py"
 cli_source = cli_path.read_text(encoding="utf-8")
+# Preserve the playlist owner from standard Yandex Music URLs such as
+# /users/<owner>/playlists/<kind>; otherwise the CLI loses it and asks for
+# the current user's playlist, which can produce playlist-not-found.
+shared_regex = 'SHARED_PLAYLIST_RE = re.compile(r"/users/([^/]+)/playlists/([^/?]+)")'
+if shared_regex not in cli_source:
+    cli_source = cli_source.replace(
+        'PLAYLIST_RE = re.compile(r"playlists/(.+)$")',
+        'PLAYLIST_RE = re.compile(r"playlists/(.+)$")\n' + shared_regex,
+        1,
+    )
+
+old_url_playlist = """        elif match := PLAYLIST_RE.search(path):
+            args.playlist_id = match.group(1)"""
+new_url_playlist = """        elif match := SHARED_PLAYLIST_RE.search(path):
+            args.playlist_id = f"{match.group(1)}/{match.group(2)}"
+        elif match := PLAYLIST_RE.search(path):
+            args.playlist_id = match.group(1)"""
+if old_url_playlist in cli_source:
+    cli_source = cli_source.replace(old_url_playlist, new_url_playlist, 1)
+    print("Patched playlist URL parsing to preserve owner and playlist kind")
+elif new_url_playlist not in cli_source:
+    print("WARNING: could not find expected playlist URL parser block; owner parsing patch not applied")
+
 old_playlist_call = "playlist = client.playlist(args.playlist_id)"
 new_playlist_call = """if "/" in str(args.playlist_id):
             playlist_owner, playlist_kind = str(args.playlist_id).split("/", 1)
             playlist = client.users_playlists(playlist_kind, user_id=playlist_owner)
         else:
             playlist = client.playlist(args.playlist_id)"""
-if old_playlist_call in cli_source and "playlist_owner, playlist_kind" not in cli_source:
+if old_playlist_call in cli_source:
     cli_source = cli_source.replace(old_playlist_call, new_playlist_call, 1)
-    cli_path.write_text(cli_source, encoding="utf-8")
     print(f"Patched shared-playlist owner handling in {cli_path}")
 elif "playlist_owner, playlist_kind" in cli_source:
     print(f"Shared-playlist owner handling already patched in {cli_path}")
 else:
     print(f"WARNING: could not find expected playlist call in {cli_path}; shared playlist owner patch not applied")
+
+cli_path.write_text(cli_source, encoding="utf-8")
