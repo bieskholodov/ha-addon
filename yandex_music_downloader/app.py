@@ -639,7 +639,7 @@ def run_download_worker(mode, selected_tracks, settings):
 
 
 def scheduled_sync_worker():
-    """Start one automatic likes sync per day at the configured local time."""
+    """Run the selected playlist/likes full sync once per day at the configured local time."""
     last_started_date = None
     while True:
         try:
@@ -648,14 +648,21 @@ def scheduled_sync_worker():
             scheduled_time = str(settings.get("schedule_time", "03:00"))
             enabled = settings.get("schedule_enabled", False) in (True, "true", "True", 1, "1")
             if enabled and now.strftime("%H:%M") == scheduled_time and last_started_date != now.date():
-                last_started_date = now.date()
-                if state["is_running"]:
+                kind = str(settings.get("sync_playlist_kind", "")).strip()
+                uid = str(settings.get("sync_playlist_uid", "")).strip()
+                if not kind or not uid:
+                    last_started_date = now.date()
+                    add_log("Автосинхронизация не запущена: сначала выберите плейлист или «Мне нравится» в разделе «Синхронизация» и сохраните настройки.")
+                elif state["is_running"]:
+                    last_started_date = now.date()
                     add_log("Автосинхронизация пропущена: загрузчик уже занят.")
                 else:
-                    add_log("Запуск ежедневной автосинхронизации «Мне нравится».")
+                    last_started_date = now.date()
+                    source_name = "«Мне нравится»" if kind == "likes" else f"плейлист {uid}"
+                    add_log(f"Запуск ежедневной полной синхронизации: {source_name}.")
                     t = threading.Thread(
                         target=run_download_worker,
-                        args=("all_likes", [], "", settings),
+                        args=("playlist_sync", [], "", settings),
                         daemon=True
                     )
                     t.start()
