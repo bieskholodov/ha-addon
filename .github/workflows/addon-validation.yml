@@ -1,0 +1,97 @@
+name: Validate Home Assistant add-ons
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Amnezia/**"
+      - "IDC-IPTV-Editor/**"
+      - "XFCE/**"
+      - "webmin/**"
+      - "yandex_music_downloader/**"
+      - ".github/workflows/addon-validation.yml"
+  pull_request:
+    paths:
+      - "Amnezia/**"
+      - "IDC-IPTV-Editor/**"
+      - "XFCE/**"
+      - "webmin/**"
+      - "yandex_music_downloader/**"
+      - ".github/workflows/addon-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: addon-validation-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate ${{ matrix.addon }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        addon:
+          - Amnezia
+          - IDC-IPTV-Editor
+          - XFCE
+          - webmin
+          - yandex_music_downloader
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+          cache: pip
+
+      - name: Install YAML parser
+        run: python -m pip install --disable-pip-version-check PyYAML
+
+      - name: Validate YAML and add-on metadata
+        env:
+          ADDON_DIR: ${{ matrix.addon }}
+        run: |
+          python <<'PY'
+          import os
+          from pathlib import Path
+          import yaml
+
+          root = Path(os.environ["ADDON_DIR"])
+          config_path = root / "config.yaml"
+          if not config_path.is_file():
+              raise SystemExit(f"Missing required file: {config_path}")
+
+          config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+          if not isinstance(config, dict):
+              raise SystemExit(f"{config_path} must contain a YAML mapping")
+
+          for key in ("name", "slug", "version", "description", "arch"):
+              if key not in config:
+                  raise SystemExit(f"{config_path}: missing required key '{key}'")
+
+          if not isinstance(config["arch"], list) or not config["arch"]:
+              raise SystemExit(f"{config_path}: 'arch' must be a non-empty list")
+
+          for name in ("Dockerfile", "run.sh"):
+              path = root / name
+              if not path.is_file():
+                  raise SystemExit(f"Missing required file: {path}")
+
+          # Parse all YAML configuration/build files present in the add-on.
+          for path in sorted(root.glob("*.yaml")) + sorted(root.glob("*.yml")):
+              yaml.safe_load(path.read_text(encoding="utf-8"))
+              print(f"YAML OK: {path}")
+
+          print(
+              f"Add-on OK: {config['name']} "
+              f"(slug={config['slug']}, version={config['version']}, "
+              f"architectures={', '.join(config['arch'])})"
+          )
+          PY
