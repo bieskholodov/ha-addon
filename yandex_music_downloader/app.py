@@ -286,146 +286,83 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
 
     try:
         if mode == "playlist_mp3":
-            if not custom_url:
-                add_log("ОШИБКА: Укажите ссылку на плейлист Яндекс Музыки.")
-                return
-            output_dir = str(settings.get("playlist_mp3_dir", "/media/YandexPlaylistMP3")).strip()
+            # This mode only converts audio already present in the configured library.
+            # Never download the playlist again: normal downloader modes are responsible
+            # for fetching tracks into save_dir.
+            output_dir = str(settings.get("playlist_mp3_dir", "/media/Realtek/YandexPlaylistMP3")).strip()
             if not output_dir:
-                add_log("ОШИБКА: Укажите папку для MP3-плейлиста.")
+                add_log("ОШИБКА: Укажите папку для MP3.")
                 return
             output_root = Path(output_dir).expanduser().resolve()
+            source_root = Path(save_dir).expanduser().resolve()
+            if not source_root.is_dir():
+                add_log(f"ОШИБКА: Папка с уже скачанной музыкой не найдена: {source_root}")
+                return
             output_root.mkdir(parents=True, exist_ok=True)
-            temp_root = Path(tempfile.mkdtemp(prefix="ymd_playlist_"))
-            add_log(f"Загрузка плейлиста во временную папку; итоговые MP3 будут сохранены плоско в: {output_root}")
-            state["current_track"] = "Загрузка плейлиста"
-            state["progress"] = {"current": 0, "total": 0}
-            # The installed ymd CLI calls client.playlist(kind) with the current
-            # user's ID, which fails for shared playlists owned by another user.
-            # Resolve legacy /users/<owner>/playlists/<kind> URLs to owner/kind.
-            import re
-            playlist_match = re.search(
-                r"(?:music\.yandex\.[^/]+)/(?:users/([^/]+)/playlists/(\d+)|iframe/playlist/([^/]+)/([\w-]+))",
-                custom_url,
-                re.IGNORECASE,
+            audio_exts = {".mp3", ".flac", ".m4a", ".aac", ".ogg", ".wav", ".opus"}
+            sources = sorted(
+                p for p in source_root.rglob("*")
+                if p.is_file()
+                and p.suffix.lower() in audio_exts
+                and not p.name.endswith(".tmp")
+                and not p.name.endswith(".tmp.mp3")
+                and not p.resolve().is_relative_to(output_root)
             )
-            playlist_id = None
-            if playlist_match:
-                owner = playlist_match.group(1) or playlist_match.group(3)
-                kind = playlist_match.group(2) or playlist_match.group(4)
-                playlist_id = f"{owner}/{kind}"
-                add_log(f"Распознана ссылка на плейлист пользователя {owner}, ID {kind}.")
-            cmd = [
-                "yandex-music-downloader", "--token", token, "--quality", quality,
-                "--dir", str(temp_root), "--path-pattern", "#artist - #title",
-                "--lyrics-format", "none",
-            ]
-            if playlist_id:
-                cmd.extend(["--playlist-id", playlist_id])
-            else:
-                cmd.extend(["--url", custom_url])
-            if embed_cover:
-                cmd.append("--embed-cover")
-            # Read output in a helper thread: iterating over proc.stdout directly can
-            # block forever when the downloader is waiting on the API without printing.
-            # That also prevented the Stop button from being handled.
-            import queue
-            output_queue = queue.Queue()
-
-            def read_playlist_output():
-                try:
-                    for output_line in proc.stdout:
-                        output_queue.put(output_line)
-                finally:
-                    output_queue.put(None)
-
-            cmd.extend(["--timeout", "30", "--tries", "2", "--retry-delay", "2"])
-            add_log("Запускаю yandex-music-downloader для указанной ссылки…")
-            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
-            reader = threading.Thread(target=read_playlist_output, daemon=True)
-            reader.start()
-            output_finished = False
-            while proc.poll() is None or not output_queue.empty():
+            from mutagen import File as MutagenFile
+            state["progress"] = {"current": 0, "total": len(sources), "converted": 0, "existing": 0, "failed": 0}
+            add_log(f"Повторная загрузка из Яндекс Музыки не выполняется. Найдено локальных аудиофайлов: {len(sources)}.")
+            add_log(f"Конвертация уже скачанной музыки в MP3: {source_root} → {output_root}")
+            ffmpeg = shutil.which("ffmpeg")
+            if not ffmpeg:
+                raise RuntimeError("ffmpeg не найден в контейнере.")
+            for index, source in enumerate(sources, 1):
                 if state["stop_requested"]:
-                    add_log("Останавливаю загрузчик плейлиста…")
-                    if proc.poll() is None:
-                        proc.terminate()
-                        try:
-                            proc.wait(timeout=5)
-                        except subprocess.TimeoutExpired:
-                            proc.kill()
-                            proc.wait()
+                    add_log("Конвертация остановлена пользователем.")
                     break
+                state["current_track"] = source.stem
+                temp_target = None
                 try:
-                    output_line = output_queue.get(timeout=0.25)
-                    if output_line is None:
-                        output_finished = True
-                    elif output_line.strip():
-                        add_log(output_line.strip())
-                except queue.Empty:
-                    pass
-            # Drain any final output emitted as the process exits.
-            while not output_queue.empty():
-                output_line = output_queue.get_nowait()
-                if output_line and output_line.strip():
-                    add_log(output_line.strip())
-            code = proc.wait()
-            if state["stop_requested"]:
-                add_log("Загрузка плейлиста остановлена пользователем; временные файлы будут удалены.")
-            elif code != 0:
-                add_log(f"✗ Загрузчик плейлиста завершился с кодом {code}; конвертация не запущена.")
-            else:
-                from mutagen import File as MutagenFile
-                audio_exts = {".mp3", ".flac", ".m4a", ".aac", ".ogg", ".wav", ".opus"}
-                sources = sorted(p for p in temp_root.rglob("*") if p.is_file() and p.suffix.lower() in audio_exts)
-                state["progress"] = {"current": 0, "total": len(sources), "converted": 0, "existing": 0, "failed": 0}
-                add_log(f"Загрузчик подготовил {len(sources)} аудиофайлов. Конвертирую в MP3 в одну папку.")
-                for index, source in enumerate(sources, 1):
-                    if state["stop_requested"]:
-                        break
-                    state["current_track"] = source.stem
-                    try:
-                        audio = MutagenFile(str(source), easy=True)
-                        tags = audio.tags if audio else None
-                        artist_values = (tags.get("artist", []) or tags.get("albumartist", [])) if tags else []
-                        title_values = tags.get("title", []) if tags else []
-                        artist = str(artist_values[0]) if artist_values else ""
-                        title = str(title_values[0]) if title_values else source.stem
-                        def safe_name(value):
-                            value = "".join("_" if c in '<>:"/\\|?*' or ord(c) < 32 else c for c in str(value))
-                            return " ".join(value.split()).strip(" .")[:150] or "Без названия"
-                        base_name = safe_name((artist + " - " if artist else "") + title)
-                        target = output_root / (base_name + ".mp3")
+                    audio = MutagenFile(str(source), easy=True)
+                    tags = audio.tags if audio else None
+                    artist_values = (tags.get("artist", []) or tags.get("albumartist", [])) if tags else []
+                    title_values = tags.get("title", []) if tags else []
+                    artist = str(artist_values[0]) if artist_values else ""
+                    title = str(title_values[0]) if title_values else source.stem
+
+                    def safe_name(value):
+                        value = "".join("_" if c in '<>:"/\\|?*' or ord(c) < 32 else c for c in str(value))
+                        return " ".join(value.split()).strip(" .")[:150] or "Без названия"
+
+                    base_name = safe_name((artist + " - " if artist else "") + title)
+                    target = output_root / (base_name + ".mp3")
+                    if target.exists() and skip_existing:
+                        state["progress"]["existing"] += 1
+                        add_log(f"Пропуск существующего MP3: {target.name}")
+                    else:
                         suffix = 2
-                        while target.exists() and not skip_existing:
-                            target = output_root / (base_name + f" ({suffix}).mp3")
+                        while target.exists():
+                            target = output_root / f"{base_name} ({suffix}).mp3"
                             suffix += 1
-                        if target.exists() and skip_existing:
-                            state["progress"]["existing"] += 1
-                            add_log(f"Пропуск существующего MP3: {target.name}")
-                        else:
-                            temp_target = target.with_name(target.stem + ".tmp.mp3")
-                            ffmpeg = shutil.which("ffmpeg")
-                            if not ffmpeg:
-                                raise RuntimeError("ffmpeg не найден в контейнере.")
-                            result = subprocess.run(
-                                [ffmpeg, "-nostdin", "-y", "-v", "error", "-i", str(source),
-                                 "-map", "0:a:0", "-vn", "-codec:a", "libmp3lame", "-q:a", "2",
-                                 "-map_metadata", "0", "-id3v2_version", "3", str(temp_target)],
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=900
-                            )
-                            if result.returncode != 0 or not temp_target.is_file() or temp_target.stat().st_size == 0:
-                                temp_target.unlink(missing_ok=True)
-                                raise RuntimeError((result.stderr or "ffmpeg не создал MP3")[-800:])
-                            temp_target.replace(target)
-                            state["progress"]["converted"] += 1
-                            add_log(f"✓ MP3: {target.name}")
-                    except Exception as e:
-                        state["progress"]["failed"] += 1
-                        add_log(f"✗ Не удалось преобразовать {source.name}: {e}")
-                    finally:
-                        state["progress"]["current"] = index
-                add_log(f"Итог MP3-плейлиста: создано {state['progress'].get('converted', 0)}, уже было {state['progress'].get('existing', 0)}, ошибок {state['progress'].get('failed', 0)}. Папка: {output_root}")
-            shutil.rmtree(temp_root, ignore_errors=True)
+                        temp_target = output_root / (target.stem + ".tmp.mp3")
+                        result = subprocess.run(
+                            [ffmpeg, "-nostdin", "-y", "-v", "error", "-i", str(source),
+                             "-map", "0:a:0", "-vn", "-codec:a", "libmp3lame", "-q:a", "2",
+                             "-map_metadata", "0", "-id3v2_version", "3", str(temp_target)],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=900
+                        )
+                        if result.returncode != 0 or not temp_target.is_file() or temp_target.stat().st_size == 0:
+                            raise RuntimeError((result.stderr or "ffmpeg не создал MP3")[-800:])
+                        temp_target.replace(target)
+                        state["progress"]["converted"] += 1
+                        add_log(f"✓ MP3: {target.name}")
+                except Exception as e:
+                    if temp_target:
+                        temp_target.unlink(missing_ok=True)
+                    state["progress"]["failed"] += 1
+                    add_log(f"✗ Не удалось преобразовать {source.name}: {e}")
+                finally:
+                    state["progress"]["current"] = index
+            add_log(f"Итог конвертации: создано {state['progress'].get('converted', 0)}, уже было {state['progress'].get('existing', 0)}, ошибок {state['progress'].get('failed', 0)}. Папка: {output_root}")
             invalidate_files_cache()
         elif mode == "url":
 
