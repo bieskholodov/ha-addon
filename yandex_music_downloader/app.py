@@ -390,24 +390,31 @@ def run_download_worker(mode, selected_tracks, settings):
                     raise RuntimeError("Сначала выберите плейлист для синхронизации и сохраните настройки.")
                 add_log("Получение треков выбранного плейлиста…")
                 playlist_client = Client(token).init()
-                playlist_obj = playlist_client.users_playlists(int(kind), user_id=int(uid))
-                playlist_items = getattr(playlist_obj, "tracks", None) or []
+                if kind == "likes":
+                    add_log("Выбран специальный список «Мне нравится»; получаю актуальные лайки из API…")
+                    playlist_items = playlist_client.users_likes_tracks() or []
+                else:
+                    playlist_obj = playlist_client.users_playlists(int(kind), user_id=int(uid))
+                    playlist_items = getattr(playlist_obj, "tracks", None) or []
                 playlist_ids = []
                 for item in playlist_items:
                     tr = getattr(item, "track", None) or item
                     track_id = getattr(tr, "id", None)
                     album_id = getattr(tr, "album_id", None)
                     if track_id is not None:
-                        playlist_ids.append(str(track_id) + (":" + str(album_id) if album_id else ""))
+                        item_id = str(track_id) + (":" + str(album_id) if album_id else "")
+                        if item_id not in playlist_ids:
+                            playlist_ids.append(item_id)
                 if not playlist_ids:
-                    raise RuntimeError("Плейлист пуст или API не вернул треки. Локальные файлы сохранены.")
+                    raise RuntimeError("Выбранный список пуст или API не вернул треки. Локальные файлы сохранены.")
                 playlist_sync_tracks = playlist_client.tracks(playlist_ids)
                 requested_ids = {str(x).split(":", 1)[0] for x in playlist_ids}
                 returned_ids = {str(t.id) for t in (playlist_sync_tracks or []) if getattr(t, "id", None) is not None}
                 if returned_ids != requested_ids:
-                    raise RuntimeError("Синхронизация отменена: API вернул неполные метаданные плейлиста. Локальные файлы сохранены.")
+                    raise RuntimeError("Синхронизация отменена: API вернул неполные метаданные выбранного списка. Локальные файлы сохранены.")
                 tracks_to_download = playlist_ids
-                add_log("Плейлист проверен: " + str(len(playlist_ids)) + " треков. Сверка будет по ожидаемым путям из метаданных, а не по тегам файлов.")
+                label = "«Мне нравится»" if kind == "likes" else "плейлист"
+                add_log("Список " + label + " проверен: " + str(len(playlist_ids)) + " треков. Сверка по путям из метаданных, не по тегам файлов.")
             if mode in ("all_likes", "full_sync"):
                 add_log("Получение полного списка «Мне нравится» из API...")
                 client = Client(token).init()
@@ -789,8 +796,15 @@ def api_playlists():
         return jsonify({"error": "Сначала укажите и сохраните OAuth-токен Яндекс Музыки."}), 400
     try:
         client = Client(token).init()
+        # «Мне нравится» is a separate Yandex Music collection, not a user playlist.
+        likes = client.users_likes_tracks() or []
+        result = [{
+            "uid": "likes",
+            "kind": "likes",
+            "title": "Мне нравится",
+            "track_count": len(likes),
+        }]
         playlists = client.users_playlists_list() or []
-        result = []
         for playlist in playlists:
             uid = getattr(playlist, "uid", None)
             kind = getattr(playlist, "kind", None)
