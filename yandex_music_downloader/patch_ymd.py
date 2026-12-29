@@ -127,3 +127,24 @@ def get_download_info(track: Track, quality: ApiTrackQuality) -> CustomDownloadI
     print(f"Patched official get_file_info in {api_path}")
 else:
     print(f"Official get_file_info patch already present in {api_path}")
+
+
+# Shared playlist URLs use owner/kind, while this ymd release passes the whole
+# value to client.playlist() and silently assumes the current user owns it.
+# Patch the installed CLI to call the API with the explicit owner when present.
+cli_path = core_path.parent / "cli.py"
+cli_source = cli_path.read_text(encoding="utf-8")
+old_playlist_call = "playlist = client.playlist(args.playlist_id)"
+new_playlist_call = """if "/" in str(args.playlist_id):
+            playlist_owner, playlist_kind = str(args.playlist_id).split("/", 1)
+            playlist = client.playlist(playlist_kind, user_id=playlist_owner)
+        else:
+            playlist = client.playlist(args.playlist_id)"""
+if old_playlist_call in cli_source and "playlist_owner, playlist_kind" not in cli_source:
+    cli_source = cli_source.replace(old_playlist_call, new_playlist_call, 1)
+    cli_path.write_text(cli_source, encoding="utf-8")
+    print(f"Patched shared-playlist owner handling in {cli_path}")
+elif "playlist_owner, playlist_kind" in cli_source:
+    print(f"Shared-playlist owner handling already patched in {cli_path}")
+else:
+    print(f"WARNING: could not find expected playlist call in {cli_path}; shared playlist owner patch not applied")
