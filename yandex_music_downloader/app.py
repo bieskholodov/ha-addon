@@ -475,7 +475,7 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
                     stats["failed"] += len(batch_args)
                     state["progress"].update(stats)
                     state["progress"]["current"] = min(batch_start + len(batch_args), total)
-                    add_log(f"ОШИБКА пакета {batch_start + 1}–{batch_start + len(batch_args)}: не удалось получить метаданные; эти треки отмечены как ошибочные. {e}")
+                    add_log(f"ОШИБКА пакета {batch_start + 1}–{batch_start + len(batch_args)}: не удалось получить метаданные; эти треки отмечены как ошибочные. {type(e).__name__}: {e!r}")
                     continue
 
                 batch_tracks = batch_tracks or []
@@ -586,7 +586,7 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
                         add_log(f"✓ Скачан: {state['current_track']} ({actual_seconds:.1f} с)")
                     except Exception as e:
                         stats["failed"] += 1
-                        add_log(f"✗ Ошибка трека {track_arg}: {e}")
+                        add_log(f"✗ Ошибка трека {track_arg}: {type(e).__name__}: {e!r}")
                     finally:
                         state["progress"]["downloaded"] = stats["downloaded"]
                         state["progress"]["existing"] = stats["existing"]
