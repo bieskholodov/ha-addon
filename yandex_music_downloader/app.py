@@ -285,7 +285,7 @@ def run_download_worker(mode, selected_tracks, settings):
         base_cmd.append("--skip-existing")
 
     try:
-        # Reode == "playlist_mp3":
+        if mode == "playlist_mp3":
             # This mode only converts audio already present in the configured library.
             # Never download the playlist again: normal downloader modes are responsible
             # for fetching tracks into save_dir.
