@@ -209,7 +209,7 @@ def remove_unliked_files(save_dir, liked_tracks):
 
     if not liked_signatures:
         add_log("Удаление не выполнено: список избранного пуст или не удалось определить метаданные. Файлы сохранены.")
-        return
+        return {"deleted": 0, "skipped": 0, "protected": True}
 
     root = Path(save_dir).resolve()
     audio_exts = {".flac", ".mp3", ".m4a", ".aac", ".ogg", ".wav"}
@@ -243,7 +243,9 @@ def remove_unliked_files(save_dir, liked_tracks):
             skipped += 1
             add_log(f"Не удалось проверить файл {path.name}: {e}")
     add_log(f"Очистка завершена: удалено аудиофайлов {removed}, пропущено файлов без подходящих метаданных {skipped}.")
-    rebuild_sync_playlist(root)
+    playlist_result = rebuild_sync_playlist(root)
+    invalidate_files_cache()
+    return {"deleted": removed, "skipped": skipped, "protected": False, "playlist": playlist_result}
 
 
 def run_download_worker(mode, selected_tracks, settings):
@@ -908,6 +910,47 @@ def api_files_delete_short():
         "limit_seconds": limit_seconds,
         "playlist": playlist_result
     })
+
+
+@app.route("/api/files/sync-likes", methods=["POST"])
+def api_files_sync_likes():
+    """Remove local library tracks that are no longer in the user's current Yandex likes."""
+    settings = load_settings()
+    token = settings.get("token", "").strip()
+    if not token:
+        return jsonify({"error": "Сначала укажите и сохраните OAuth-токен Яндекс Музыки."}), 400
+
+    save_dir = Path(settings.get("save_dir", "/media/YandexLiked")).resolve()
+    if not save_dir.is_dir():
+        return jsonify({"error": f"Папка медиатеки не найдена: {save_dir}"}), 400
+
+    try:
+        client = Client(token).init()
+        likes = client.users_likes_tracks() or []
+        liked_ids = [str(track.id) for track in likes if getattr(track, "id", None) is not None]
+        expected_ids = set(liked_ids)
+        if not expected_ids:
+            return jsonify({"error": "Очистка отменена: Яндекс Музыка вернула пустой список «Мне нравится». Локальные файлы не удалены."}), 409
+
+        full_tracks = client.tracks(liked_ids)
+        returned_ids = {str(track.id) for track in (full_tracks or []) if getattr(track, "id", None) is not None}
+        if returned_ids != expected_ids or len(full_tracks or []) < len(expected_ids):
+            return jsonify({"error": f"Очистка отменена: не удалось подтвердить полноту списка избранного ({len(returned_ids)} из {len(expected_ids)} треков). Файлы сохранены."}), 502
+
+        result = remove_unliked_files(str(save_dir), full_tracks)
+        if result.get("protected"):
+            return jsonify({"error": "Очистка отменена: не удалось получить метаданные избранного. Файлы сохранены."}), 409
+        add_log(f"Ручная синхронизация скачанных файлов с «Мне нравится»: удалено {result['deleted']}, пропущено {result['skipped']}.")
+        return jsonify({
+            "status": "ok",
+            "deleted": result["deleted"],
+            "skipped": result["skipped"],
+            "playlist": result.get("playlist", {}),
+            "message": f"Синхронизация завершена. Удалено неактуальных файлов: {result['deleted']}; пропущено файлов без подходящих тегов: {result['skipped']}."
+        })
+    except Exception as e:
+        app.logger.exception("Failed to sync downloaded files with Yandex likes")
+        return jsonify({"error": f"Не удалось синхронизировать скачанные файлы: {e}"}), 500
 
 
 @app.route("/api/files/delete", methods=["POST"])
