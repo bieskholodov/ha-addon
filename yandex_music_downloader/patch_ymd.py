@@ -172,3 +172,22 @@ else:
     print(f"WARNING: could not find expected playlist call in {cli_path}; shared playlist owner patch not applied")
 
 cli_path.write_text(cli_source, encoding="utf-8")
+
+
+# Ensure the destination directory exists immediately before writing a temporary file.
+# The downloader may encounter a directory removed or not created by an earlier step.
+# HA_ADDON_CREATE_TARGET_DIRECTORY_PATCH
+core_source = core_path.read_text(encoding="utf-8")
+old_write = """    try:
+        temporary_file.write_bytes(data)"""
+new_write = """    try:
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary_file.write_bytes(data)"""
+if marker not in core_source:
+    if old_write not in core_source:
+        raise SystemExit("Expected temporary-file writer block not found; refusing to patch unknown source")
+    core_source = core_source.replace(old_write, new_write, 1)
+    core_path.write_text(core_source, encoding="utf-8")
+    print(f"Patched destination directory creation in {core_path}")
+else:
+    print("Destination directory creation patch already present")
