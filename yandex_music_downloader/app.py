@@ -328,12 +328,13 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
             while proc.poll() is None or not output_queue.empty():
                 if state["stop_requested"]:
                     add_log("Останавливаю загрузчик плейлиста…")
-                    proc.terminate()
-                    try:
-                        proc.wait(timeout=5)
-                    except subprocess.TimeoutExpired:
-                        proc.kill()
-                        proc.wait()
+                    if proc.poll() is None:
+                        proc.terminate()
+                        try:
+                            proc.wait(timeout=5)
+                        except subprocess.TimeoutExpired:
+                            proc.kill()
+                            proc.wait()
                     break
                 try:
                     output_line = output_queue.get(timeout=0.25)
