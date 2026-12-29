@@ -246,7 +246,7 @@ def remove_unliked_files(save_dir, liked_tracks):
     rebuild_sync_playlist(root)
 
 
-def run_download_worker(mode, selected_tracks, custom_url, settings):
+def run_download_worker(mode, selected_tracks, settings):
     state["is_running"] = True
     state["stop_requested"] = False
     state["logs"] = []
@@ -285,69 +285,7 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
         base_cmd.append("--skip-existing")
 
     try:
-        # Resolve supplied Yandex URLs through the same API/batched downloader as likes.
-        if mode == "url":
-            if not custom_url:
-                add_log("ОШИБКА: Не указана ссылка для скачивания.")
-                return
-            from urllib.parse import urlparse, unquote
-            parsed = urlparse(custom_url)
-            host = (parsed.hostname or "").lower()
-            if not host.startswith("music.yandex."):
-                raise ValueError("Неподдерживаемый домен ссылки. Вставьте ссылку music.yandex.*")
-            parts = [unquote(p) for p in parsed.path.strip("/").split("/") if p]
-            client = Client(token).init()
-            if "users" in parts and "playlists" in parts:
-                ui = parts.index("users")
-                pi = parts.index("playlists")
-                if pi <= ui + 1 or pi + 1 >= len(parts):
-                    raise ValueError("Нужна ссылка вида /users/ИМЯ/playlists/ID.")
-                owner, playlist_id = parts[ui + 1], parts[pi + 1]
-                if not playlist_id.isdigit():
-                    raise ValueError("ID плейлиста должен быть числом.")
-                add_log(f"Получение плейлиста через API: владелец {owner}, ID {playlist_id}…")
-                playlist = client.users_playlists(int(playlist_id), user_id=str(owner))
-                selected_tracks = []
-                for item in (getattr(playlist, "tracks", None) or []):
-                    track = getattr(item, "track", None) or item
-                    track_id = getattr(track, "id", None)
-                    if track_id is None:
-                        continue
-                    albums = getattr(track, "albums", None) or []
-                    album_id = getattr(track, "album_id", None)
-                    if not album_id and albums:
-                        album_id = getattr(albums[0], "id", None)
-                    selected_tracks.append(f"{track_id}:{album_id}" if album_id else str(track_id))
-                if not selected_tracks:
-                    raise RuntimeError("API вернул пустой плейлист или не вернул его треки.")
-                add_log(f"Плейлист «{getattr(playlist, 'title', 'без названия')}»: получено {len(selected_tracks)} треков.")
-                mode = "selected_likes"
-            elif "track" in parts:
-                i = parts.index("track")
-                if i + 1 >= len(parts) or not parts[i + 1].isdigit():
-                    raise ValueError("Не удалось извлечь ID трека из ссылки.")
-                selected_tracks = [parts[i + 1]]
-                mode = "selected_likes"
-            elif "album" in parts:
-                i = parts.index("album")
-                if i + 1 >= len(parts) or not parts[i + 1].isdigit():
-                    raise ValueError("Не удалось извлечь ID альбома из ссылки.")
-                album_id = int(parts[i + 1])
-                add_log(f"Получение альбома через API: ID {album_id}…")
-                albums = client.albums_with_tracks([album_id]) or []
-                selected_tracks = []
-                if albums:
-                    for volume in (getattr(albums[0], "volumes", None) or []):
-                        for track in volume or []:
-                            selected_tracks.append(f"{track.id}:{album_id}")
-                if not selected_tracks:
-                    raise RuntimeError("API не вернул треки альбома.")
-                add_log(f"Альбом: получено {len(selected_tracks)} треков.")
-                mode = "selected_likes"
-            else:
-                raise ValueError("Неизвестный формат ссылки. Поддерживаются ссылки на плейлист, альбом или трек.")
-
-        if mode == "playlist_mp3":
+        # Reode == "playlist_mp3":
             # This mode only converts audio already present in the configured library.
             # Never download the playlist again: normal downloader modes are responsible
             # for fetching tracks into save_dir.
@@ -773,12 +711,11 @@ def api_download():
     data = request.json or {}
     mode = data.get("mode", "all_likes")
     selected_tracks = data.get("tracks", [])
-    custom_url = str(data.get("url", "")).strip()
     settings = load_settings()
 
     t = threading.Thread(
         target=run_download_worker,
-        args=(mode, selected_tracks, custom_url, settings),
+        args=(mode, selected_tracks, settings),
         daemon=True
     )
     t.start()
