@@ -718,7 +718,9 @@ def api_likes():
                 # Return an explicit HTTPS URL so the browser does not request it from this app.
                 if cover_uri.startswith("//"):
                     cover_uri = "https:" + cover_uri
-                elif cover_uri.startswith("avatars.yandex.net/"):
+                elif cover_uri.startswith(("avatars.yandex.net/", "music-avatars.music.yandex.net/", "music.yandex.net/")):
+                    # Some API responses omit the scheme. Without https:// the browser
+                    # treats the host as a path on this Flask app and requests /music-avatars...
                     cover_uri = "https://" + cover_uri
             result.append({
                 "index": idx + 1,
