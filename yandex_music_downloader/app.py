@@ -299,11 +299,30 @@ def run_download_worker(mode, selected_tracks, custom_url, settings):
             add_log(f"Загрузка плейлиста во временную папку; итоговые MP3 будут сохранены плоско в: {output_root}")
             state["current_track"] = "Загрузка плейлиста"
             state["progress"] = {"current": 0, "total": 0}
+            # The installed ymd CLI calls client.playlist(kind) with the current
+            # user's ID, which fails for shared playlists owned by another user.
+            # Resolve legacy /users/<owner>/playlists/<kind> URLs to owner/kind.
+            import re
+            playlist_match = re.search(
+                r"(?:music\.yandex\.[^/]+)/(?:users/([^/]+)/playlists/(\d+)|iframe/playlist/([^/]+)/([\w-]+))",
+                custom_url,
+                re.IGNORECASE,
+            )
+            playlist_id = None
+            if playlist_match:
+                owner = playlist_match.group(1) or playlist_match.group(3)
+                kind = playlist_match.group(2) or playlist_match.group(4)
+                playlist_id = f"{owner}/{kind}"
+                add_log(f"Распознана ссылка на плейлист пользователя {owner}, ID {kind}.")
             cmd = [
                 "yandex-music-downloader", "--token", token, "--quality", quality,
                 "--dir", str(temp_root), "--path-pattern", "#artist - #title",
-                "--lyrics-format", "none", "--url", custom_url
+                "--lyrics-format", "none",
             ]
+            if playlist_id:
+                cmd.extend(["--playlist-id", playlist_id])
+            else:
+                cmd.extend(["--url", custom_url])
             if embed_cover:
                 cmd.append("--embed-cover")
             # Read output in a helper thread: iterating over proc.stdout directly can
