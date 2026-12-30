@@ -44,7 +44,7 @@ RUN echo "Build date: ${CACHE_BUST}" \
     && sed -i '/ru_RU.UTF-8/s/^# //g' /etc/locale.gen \
     && locale-gen ru_RU.UTF-8 \
     && H="github.com" \
-    && P="webmin/webmin/releases/download/2.680/webmin_2.680_all.deb" \
+    && P="webmin/webmin/releases/download/2.690/webmin_2.690_all.deb" \
     && curl -fsSL -o /tmp/webmin.deb "https://${H}/${P}" \
     && apt-get install -y --no-install-recommends /tmp/webmin.deb \
     && rm -f /tmp/webmin.deb \
