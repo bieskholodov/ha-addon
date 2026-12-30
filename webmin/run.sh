@@ -156,20 +156,16 @@ if bashio::config.true 'enable_nfs'; then
         bashio::log.warning "Не удалось запустить rpcbind; NFS может быть недоступен."
     fi
 
-    # Проверяем конфигурацию заранее, чтобы ошибка NFS не скрывала запуск Webmin.
-    if /usr/bin/ganesha.nfsd -t -f /etc/ganesha/ganesha.conf >> /var/log/ganesha/ganesha.log 2>&1; then
-        bashio::log.info "Конфигурация Ganesha проверена; запускаю NFS в фоне."
-        /usr/bin/ganesha.nfsd -F -f /etc/ganesha/ganesha.conf -L /var/log/ganesha/ganesha.log >> /var/log/ganesha/ganesha-startup.log 2>&1 &
-        GANESHA_PID=$!
-        sleep 2
-        if kill -0 "$GANESHA_PID" 2>/dev/null; then
-            bashio::log.info "Ganesha запущен (PID $GANESHA_PID)."
-        else
-            bashio::log.error "Ganesha завершился при запуске. Проверьте /var/log/ganesha/ganesha.log и ganesha-startup.log."
-        fi
+    # Не используем ganesha.nfsd -t: эта версия Ganesha не поддерживает режим проверки.
+    # Запускаем процесс и проверяем, остаётся ли он активным; диагностика — в журналах.
+    bashio::log.info "Запуск Ganesha..."
+    /usr/bin/ganesha.nfsd -F -f /etc/ganesha/ganesha.conf -L /var/log/ganesha/ganesha.log >> /var/log/ganesha/ganesha-startup.log 2>&1 &
+    GANESHA_PID=$!
+    sleep 2
+    if kill -0 "$GANESHA_PID" 2>/dev/null; then
+        bashio::log.info "Ganesha запущен (PID $GANESHA_PID)."
     else
-        bashio::log.error "Конфигурация Ganesha некорректна; NFS пропущен, Webmin продолжит запуск. Проверьте /var/log/ganesha/ganesha.log."
-    fi
+        bashio::log.error "Ganesha завершился при запуске. Проверьте /var/log/ganesha/ganesha.log и ganesha-startup.log."
 else
     bashio::log.info "NFS отключен в настройках."
 fi
