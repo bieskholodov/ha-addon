@@ -82,6 +82,16 @@ elif [ ! -f "$P/etc_ganesha/ganesha.conf" ]; then
 fi
 
 
+# Исправляем старую сохранённую конфигурацию, если у EXPORT отсутствует закрывающая скобка.
+if [ -f "$P/etc_ganesha/ganesha.conf" ] && grep -q '^[[:space:]]*EXPORT[[:space:]]*{' "$P/etc_ganesha/ganesha.conf"; then
+    LAST_CONFIG_LINE=$(awk 'NF { line=$0 } END { print line }' "$P/etc_ganesha/ganesha.conf")
+    if [ "$LAST_CONFIG_LINE" != "}" ]; then
+        printf '\n}\n' >> "$P/etc_ganesha/ganesha.conf"
+        bashio::log.warning "В ganesha.conf добавлена отсутствовавшая закрывающая скобка EXPORT."
+    fi
+fi
+
+
 # 3. Пароль root и настройка Webmin (с сохранением 2FA TOTP)
 PASS=$(bashio::config 'password')
 echo "root:${PASS}" | chpasswd
