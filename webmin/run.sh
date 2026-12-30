@@ -166,6 +166,7 @@ if bashio::config.true 'enable_nfs'; then
         bashio::log.info "Ganesha запущен (PID $GANESHA_PID)."
     else
         bashio::log.error "Ganesha завершился при запуске. Проверьте /var/log/ganesha/ganesha.log и ganesha-startup.log."
+    fi
 else
     bashio::log.info "NFS отключен в настройках."
 fi
